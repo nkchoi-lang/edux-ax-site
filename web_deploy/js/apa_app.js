@@ -1,0 +1,721 @@
+/* STEP 4 · AI 활용도 평가 (화면)
+ *  응시자: 입장(직무·동의) → 설문 → 안내 → 작업(AI 대화 + 편집기 + 미리보기) → 제출 → PDF
+ *  관리자: 응시 목록·채점·사람 검토·CSV (관리자 화면의 'AI 활용도 평가' 탭)
+ *  시간·횟수·점수 계산은 모두 서버가 판단합니다. 이 화면은 보여 주기와 입력만 맡습니다.
+ *  화면 디자인은 우리 앱의 변수·클래스(.band .btn .box .form .chipx .xtbl …)를 그대로 쓰고, 이 화면에만 필요한 .apa 스타일을 덧붙였습니다. */
+(function () {
+  'use strict';
+  var E = null, ST = null, STAT = 0, W = null, tm = null, saveTm = null, AD = { rows: null, cfg: null, filter: { ph: '', lv: '', stt: '' } };
+  var VIEW = 'home', ADM = { phase: '', level: 0 };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return E.esc(s == null ? '' : s); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  var LVN = { 1: 'Lv.1 입문', 2: 'Lv.2 기초활용', 3: 'Lv.3 실무적용', 4: 'Lv.4 고도화·선도' };
+  var PHN = { pre: '사전', post: '사후', followup: '1개월 후' };
+  var STN = { entered: '입장', surveyed: '설문 완료', working: '진행 중', submitted: '제출 완료' };
+  var LEVEL_OF = { L1: 'Lv.1 입문', L2: 'Lv.2 기초활용', L3: 'Lv.3 실무적용', L4: 'Lv.4 고도화·선도', REVIEW: '사람 검토 필요' };
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function mmss(ms) { ms = Math.max(0, ms); var s = Math.ceil(ms / 1000); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
+  function fdt(s) {
+    if (!s) return '-';
+    s = String(s);
+    if (/(Z|[+-]\d\d:?\d\d)$/.test(s)) {            /* 서버가 UTC로 적은 시각 → 한국 시간(UTC+9)으로 표시 */
+      var d = new Date(s);
+      if (!isNaN(d)) { var k = new Date(d.getTime() + 9 * 3600000).toISOString(); return k.replace('T', ' ').slice(0, 16); }
+    }
+    return s.replace('T', ' ').slice(0, 16);
+  }
+
+  /* ------------------------------------------------------------ 스타일 */
+  var CSS = '\
+.apa .apa-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}\
+.apa .apa-grid{display:grid;gap:14px}\
+.apa ol.rules,.apa ul.rules{margin:8px 0 0;padding-left:20px;color:var(--sub);font-size:15px;display:grid;gap:4px}\
+.apa .q{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);margin-bottom:12px}\
+.apa .q h3{font-size:16px;margin:0 0 10px}\
+.apa .aopts{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}\
+.apa .pick span{min-height:48px;padding:10px 14px}\
+.apa.wk{width:min(1760px,calc(100vw - 64px));margin-left:calc(50% - min(880px,calc(50vw - 32px)))}\
+.apa .work{display:grid;grid-template-columns:220px minmax(0,.85fr) minmax(0,1.7fr) 260px;gap:14px;align-items:stretch}\
+.apa .side .sta{flex:1 1 0;min-height:140px;resize:none}\
+.apa .side .err{color:var(--warn);font-size:13px;margin-top:6px}\
+.apa .side .btn{margin-top:10px;width:100%}\
+.apa .col{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:16px;display:flex;flex-direction:column;min-width:0;height:calc(100vh - 235px);min-height:520px}\
+.apa .col h3{font-size:15px;margin:0 0 8px;color:var(--sub)}\
+.apa .col>*{flex-shrink:0}.apa .col>.msgs,.apa .col>.pv,.apa .col>.ed{flex:1 1 0;min-height:120px}\
+.apa .timer{font-size:38px;font-weight:800;font-family:Manrope,Pretendard,sans-serif;line-height:1.1}\
+.apa .timer.warn{color:var(--warn)}\
+.apa .meter{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin:6px 0 10px}.apa .meter i{display:block;height:100%;background:var(--ink)}\
+.apa .atask{font-size:15px;line-height:1.6;padding:12px 14px;background:var(--soft);border-radius:12px;margin-bottom:12px}\
+.apa .convs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}\
+.apa .convs button{font:inherit;font-size:13px;font-weight:700;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--sub);cursor:pointer}\
+.apa .convs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}\
+.apa .msgs{flex:1;overflow:auto;display:grid;gap:10px;align-content:start;padding:2px 2px 8px}\
+.apa .m{border-radius:14px;padding:10px 14px;font-size:14.5px;line-height:1.65;max-width:100%;overflow-wrap:anywhere}\
+.apa .m.u{background:var(--soft);justify-self:end;max-width:92%;white-space:pre-wrap}\
+.apa .m.a{border:1px solid var(--line);background:var(--card)}\
+.apa .m.a :is(h1,h2,h3){font-size:16px;margin:10px 0 4px}.apa .m.a :is(p,ul,ol){margin:6px 0}.apa .m.a pre{overflow:auto;background:var(--soft);padding:10px;border-radius:8px;font-size:12.5px}\
+.apa .m.a table{border-collapse:collapse;font-size:13px}.apa .m.a :is(td,th){border:1px solid var(--line);padding:4px 8px}\
+.apa .m .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}\
+.apa .composer{display:grid;gap:8px;margin-top:8px}.apa .composer textarea{height:92px;min-height:92px;resize:none}\
+.apa textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--ink);resize:vertical;box-sizing:border-box}\
+.apa textarea:focus-visible,.apa input[type=text]:focus-visible{outline:3px solid var(--acc);outline-offset:1px}\
+.apa .ed{flex:1;min-height:200px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.6}\
+.apa .pv{flex:1;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#e9eaee;padding:10px}\
+.apa .pvw{position:relative;transform-origin:top left}\
+.apa .pvw iframe{border:0;background:#fff;display:block;transform-origin:top left;box-shadow:0 1px 6px rgba(0,0,0,.18)}\
+.apa .abar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}\
+.apa .aseg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}\
+.apa .aseg button{font:inherit;font-size:13px;font-weight:700;padding:6px 14px;border:0;background:var(--card);color:var(--sub);cursor:pointer}\
+.apa .aseg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}\
+.apa .thinking{display:flex;gap:8px;align-items:center;color:var(--sub);font-size:14px}\
+.apa .ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:50;padding:16px}\
+.apa .ovl .box{max-width:520px;width:100%}\
+.apa .score{display:grid;gap:6px}.apa .score .r{display:grid;grid-template-columns:70px 1fr 36px;gap:8px;align-items:start;font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}\
+.apa .ev{color:var(--sub);font-size:13px}\
+.apa .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}.apa .cmp .pv{max-height:560px}\
+.apa .lvbar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--soft);margin:8px 0}.apa .lvbar i{display:block;height:100%}\
+.apa .log{max-height:360px;overflow:auto;display:grid;gap:8px}\
+.apa .log .m{font-size:13.5px}\
+.apa .hid{position:fixed;left:-99999px;top:0}\
+.apa .rkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}.apa .rkpi div{background:var(--soft);border-radius:12px;padding:12px 14px}.apa .rkpi b{display:block;font-size:26px;font-family:Manrope,Pretendard,sans-serif;line-height:1.2}.apa .rkpi span{font-size:13px;color:var(--sub)}\
+.apa .rh{font-size:15px;margin:16px 0 4px}\
+@media(min-width:1101px) and (max-width:1380px){.apa .work{grid-template-columns:176px minmax(0,.8fr) minmax(0,1.7fr) 224px;gap:10px}.apa .col{padding:12px}.apa .timer{font-size:30px}}\
+@media(max-width:1100px){.apa .work{grid-template-columns:1fr}.apa .col.side .sta{flex:none;height:90px;min-height:90px}.apa .col{height:auto;min-height:0}.apa .msgs{max-height:60vh}.apa .pv{min-height:420px}.apa .cmp{grid-template-columns:1fr}}';
+  function injectCss() {
+    if ($('apaCss')) return;
+    var s = document.createElement('style'); s.id = 'apaCss'; s.textContent = CSS; document.head.appendChild(s);
+  }
+
+  /* ------------------------------------------------------------ 라이브러리(필요할 때만 불러옴) */
+  var LIBS = { marked: 'vendor/marked.min.js', purify: 'vendor/purify.min.js', h2c: 'vendor/html2canvas.min.js', pdf: 'vendor/jspdf.umd.min.js' }, LP = {};
+  function loadLib(k) {
+    if (LP[k]) return LP[k];
+    LP[k] = new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = LIBS[k] + '?v=1'; s.onload = res;
+      s.onerror = function () { delete LP[k]; rej(new Error('lib ' + k)); };
+      document.head.appendChild(s);
+    });
+    return LP[k];
+  }
+
+  /* ------------------------------------------------------------ 안전한 렌더링 */
+  var MODE = 'doc', hooked = false;
+  function hook() {
+    if (hooked || !window.DOMPurify) return; hooked = true;
+    DOMPurify.addHook('afterSanitizeAttributes', function (n) {
+      var t = n.tagName;
+      if (t === 'IMG') { if (!/^(data:image\/|blob:)/i.test(n.getAttribute('src') || '')) n.remove(); return; }
+      if (t === 'A') {
+        if (MODE === 'chat') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); } else n.removeAttribute('href');
+        return;
+      }
+      if (t === 'LINK') {
+        var h = n.getAttribute('href') || '';
+        if (!(/stylesheet/i.test(n.getAttribute('rel') || '') && /^https:\/\/fonts\.googleapis\.com\//.test(h))) n.remove();
+        return;
+      }
+      if (n.hasAttribute && n.hasAttribute('style')) {
+        n.setAttribute('style', n.getAttribute('style').replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(?!data:image\/)[^)]*\)/gi, 'none'));
+      }
+    });
+  }
+  function cleanCss(css) {
+    return String(css).replace(/@import\s+(?:url\()?\s*['"]?(?!https:\/\/fonts\.googleapis\.com)[^;]*;?/gi, '')
+      .replace(/url\(\s*(['"]?)(?!data:image\/|https:\/\/fonts\.gstatic\.com)[^)]*\)/gi, 'none');
+  }
+  function sanitizeDoc(html) {
+    hook(); MODE = 'doc';
+    var out = DOMPurify.sanitize(html, { ADD_TAGS: ['style', 'link', 'svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'g', 'text', 'defs', 'lineargradient', 'stop'],
+      FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'base', 'audio', 'video'], FORBID_ATTR: ['srcset', 'formaction', 'ping'], FORCE_BODY: true });
+    var d = document.createElement('div'); d.innerHTML = out;
+    d.querySelectorAll('style').forEach(function (s) { s.textContent = cleanCss(s.textContent); });
+    return d.innerHTML;
+  }
+  function md(text) {
+    if (!window.marked || !window.DOMPurify) return '<div style="white-space:pre-wrap">' + esc(text) + '</div>';
+    hook(); MODE = 'chat';
+    return DOMPurify.sanitize(marked.parse(String(text || ''), { gfm: true, breaks: true }), { FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'], FORBID_ATTR: ['style'] });
+  }
+  function pickDoc(text) {
+    var t = String(text || ''), re = /```[ \t]*(html|HTML|htm)?[ \t]*\r?\n([\s\S]*?)```/g, m, bl = [];
+    while ((m = re.exec(t))) { if (m[1] || /^\s*</.test(m[2])) bl.push(m[2]); }
+    return bl.length ? bl.sort(function (a, b) { return b.length - a.length; })[0].trim() : t;
+  }
+  function isHtml(t) { return /<\s*(html|body|div|section|style|p|h[1-6]|table|svg|ul|ol|main|article|header)\b/i.test(t); }
+  var SIZE = { document: { w: 794, h: 1123 }, slides: { w: 1009, h: 567 } };
+  var BASE = ':where(html){background:#fff}:where(body){margin:0;font:14px/1.7 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#1a1a1a;overflow-wrap:anywhere}' +
+    ':where(h1){font-size:26px;margin:0 0 12px}:where(h2){font-size:20px;margin:22px 0 8px}:where(h3){font-size:16px;margin:16px 0 6px}:where(p,ul,ol){margin:8px 0}' +
+    ':where(table){border-collapse:collapse;width:100%}:where(th,td){border:1px solid #d6d8de;padding:6px 10px;text-align:left}:where(th){background:#f2f3f6}:where(img,svg){max-width:100%}' +
+    ':where(blockquote){margin:10px 0;padding:6px 14px;border-left:4px solid #ccc;color:#555}:where(code){background:#f2f3f6;padding:1px 5px;border-radius:4px}';
+  function buildDoc(content, layout) {
+    var raw = pickDoc(content), sz = SIZE[layout] || SIZE.document, body, css = BASE;
+    if (isHtml(raw)) body = sanitizeDoc(raw);
+    else {
+      hook(); MODE = 'doc';
+      var parts = layout === 'slides' ? String(raw).split(/\r?\n[ \t]*-{3,}[ \t]*\r?\n/) : [raw];
+      body = parts.map(function (p) { return '<section class="apa-pg">' + DOMPurify.sanitize(marked.parse(p, { gfm: true, breaks: true }), { FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'], FORBID_ATTR: ['style', 'srcset'] }) + '</section>'; }).join('');
+    }
+    if (layout === 'slides') css += ':where(body){background:#e9eaee}:where(body>section,body>.apa-pg){width:' + sz.w + 'px;height:' + sz.h + 'px;box-sizing:border-box;overflow:hidden;position:relative;background:#fff;margin:0 0 16px;padding:40px 56px}';
+    else css += ':where(body){width:' + sz.w + 'px;box-sizing:border-box;padding:56px 64px}';
+    var csp = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:";
+    return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><style>' + css + '</style></head><body>' + body + '</body></html>';
+  }
+  /* 미리보기: 폭에 맞게 줄여서 보여 줌 */
+  function renderInto(host, content, layout) {
+    var sz = SIZE[layout] || SIZE.document;
+    host.innerHTML = '<div class="pvw"><iframe sandbox="allow-same-origin" title="미리보기" scrolling="no"></iframe></div>';
+    var wrap = host.firstChild, f = wrap.firstChild;
+    f.style.width = sz.w + 'px'; f.style.height = '400px';
+    function fit() {
+      var cw = host.clientWidth - 20; if (cw < 60) return;
+      var sc = Math.min(1, cw / sz.w), h = 400;
+      try { var d = f.contentDocument; h = Math.max(200, d.documentElement.scrollHeight); } catch (e) {}
+      f.style.height = h + 'px'; f.style.transform = 'scale(' + sc + ')'; wrap.style.width = sz.w * sc + 'px'; wrap.style.height = h * sc + 'px';
+    }
+    f.onload = function () { fit(); setTimeout(fit, 500); };
+    try { f.srcdoc = buildDoc(content, layout); } catch (e) { host.innerHTML = '<p class="note">미리보기를 만들 수 없습니다.</p>'; }
+    return fit;
+  }
+  /* 페이지 이미지(PDF·채점용) */
+  async function capturePages(content, layout, o) {
+    o = o || {};
+    await Promise.all([loadLib('marked'), loadLib('purify'), loadLib('h2c')]);
+    var sz = SIZE[layout] || SIZE.document, scale = o.scale || 1.5, max = o.max || 40;
+    var f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-same-origin'); f.className = 'hid'; f.style.width = sz.w + 'px'; f.style.height = '1200px';
+    f.srcdoc = buildDoc(content, layout); $('apaApp').appendChild(f);
+    await new Promise(function (r) { f.onload = r; }); await sleep(700);
+    var d = f.contentDocument, pages = [];
+    try {
+      var h = d.documentElement.scrollHeight; f.style.height = h + 'px';
+      if (layout === 'slides') {
+        var secs = Array.prototype.filter.call(d.body.children, function (n) { return n.tagName === 'SECTION' || /apa-pg/.test(n.className); });
+        if (!secs.length) secs = [d.body];
+        for (var i = 0; i < secs.length && i < max; i++) {
+          var c = await html2canvas(secs[i], { scale: scale, backgroundColor: '#fff', logging: false });
+          pages.push({ canvas: c, wmm: 267, hmm: 150 });
+        }
+      } else {
+        var full = await html2canvas(d.body, { scale: scale, width: sz.w, height: h, windowWidth: sz.w, windowHeight: h, backgroundColor: '#fff', logging: false });
+        var ph = Math.round(sz.h * scale), n = Math.max(1, Math.ceil(full.height / ph));
+        for (var p = 0; p < n && p < max; p++) {
+          var sh = Math.min(ph, full.height - p * ph), cv = document.createElement('canvas'); cv.width = full.width; cv.height = sh;
+          var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, sh); cx.drawImage(full, 0, p * ph, full.width, sh, 0, 0, full.width, sh);
+          pages.push({ canvas: cv, wmm: 210, hmm: 297 * sh / ph });
+        }
+      }
+    } finally { f.remove(); }
+    return pages;
+  }
+  async function savePdf(content, layout, name) {
+    await loadLib('pdf');
+    var pages = await capturePages(content, layout, { scale: 1.5 }), J = window.jspdf.jsPDF, pdf = null;
+    pages.forEach(function (pg, i) {
+      var land = layout === 'slides', fmt = land ? [267, 150] : [210, 297];
+      if (!pdf) pdf = new J({ unit: 'mm', format: fmt, orientation: land ? 'landscape' : 'portrait' }); else pdf.addPage(fmt, land ? 'landscape' : 'portrait');
+      pdf.addImage(pg.canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pg.wmm, pg.hmm);
+    });
+    if (!pdf) throw new Error('empty');
+    pdf.save(name + '.pdf');
+  }
+  async function judgeImages(content, layout) {
+    try {
+      var pages = await capturePages(content, layout, { scale: 1, max: 6 });
+      return pages.map(function (pg) { return pg.canvas.toDataURL('image/jpeg', 0.7).split(',')[1]; });
+    } catch (e) { return []; }
+  }
+
+  /* ------------------------------------------------------------ 서버 호출 */
+  async function A(action, payload) {
+    var r;
+    try { r = await AXAuth.apa(action, payload || {}); } catch (e) { r = { ok: false, error: '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.' }; }
+    if (!r) r = { ok: false, error: '응답이 없습니다.' };
+    if (r.code === 'auth') { E.toast('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }
+    return r;
+  }
+  function setState(r) { if (r && r.ok && r.cfg) { ST = r; STAT = Date.now(); } return r; }
+  function sOff() { return ST ? ST.serverNow - STAT : 0; }
+  function nowS() { return Date.now() + sOff(); }
+  function hold(on) { window.onbeforeunload = on ? function (e) { e.preventDefault(); e.returnValue = ''; return ''; } : null; }
+  function stopTimers() { clearInterval(tm); tm = null; clearInterval(saveTm); saveTm = null; hold(false); document.removeEventListener('visibilitychange', onVis); }
+
+  /* ------------------------------------------------------------ 응시자 화면 */
+  function root() { var r = $('apaApp'); if (!r.classList.contains('apa')) r.classList.add('apa'); if (!(W && !W.done && $('apaWhy'))) r.classList.remove('wk'); return r; }
+  function head(title, sub, back) {
+    return '<div class="apa-top"><h1>' + esc(title) + '</h1>' + (back === false ? '' : '<button class="btn sm ghost" type="button" id="apaHome">← 홈으로</button>') + '</div>' + (sub ? '<p class="lead">' + sub + '</p>' : '');
+  }
+  function bindHome() { var b = $('apaHome'); if (b) b.onclick = function () { stopTimers(); VIEW = 'home'; E.home(); }; }
+  function busy(msg) { root().innerHTML = head('AI 활용도 평가', '', false) + '<p class="thinking"><span class="spin"></span>' + esc(msg || '불러오는 중입니다…') + '</p>'; }
+  function fail(r) { return '<div class="err" role="alert">' + esc((r && r.error) || '처리하지 못했습니다. 다시 시도해 주세요.') + '</div>'; }
+
+  async function open() {
+    injectCss(); stopTimers(); E.show('vApa'); busy();
+    var r = setState(await A('apaState'));
+    if (!r.ok) { root().innerHTML = head('AI 활용도 평가') + fail(r); bindHome(); return; }
+    await Promise.all([loadLib('marked'), loadLib('purify')]).catch(function () {});
+    route();
+  }
+  function route() {
+    var a = ST.active;
+    if (!a) return viewEntry();
+    if (a.status === 'entered') return viewSurvey();
+    if (a.status === 'surveyed') return viewIntro();
+    if (a.status === 'working') return viewWork();
+    viewEntry();
+  }
+
+  function pastList() {
+    if (!ST.past.length) return '';
+    return '<div class="box" style="margin-top:14px"><div class="lab">제출한 응시</div><div class="xt"><table class="xtbl"><thead><tr><th>시점</th><th>제출 일시</th><th></th></tr></thead><tbody>' +
+      ST.past.map(function (p) { return '<tr><td>' + esc(p.label) + '</td><td>' + esc(fdt(p.submittedAt)) + '</td><td><button class="btn sm" type="button" data-res="' + esc(p.aid) + '">' + (p.scored ? '평가 결과 보기' : '평가 받기') + '</button> <button class="btn sm ghost" type="button" data-pdf="' + esc(p.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  }
+  function bindPdf() {
+    root().querySelectorAll('[data-res]').forEach(function (b) { b.onclick = function () { openResult(b.getAttribute('data-res')); }; });
+    root().querySelectorAll('[data-pdf]').forEach(function (b) {
+      b.onclick = async function () {
+        b.disabled = true; var t = b.textContent; b.textContent = '만드는 중…';
+        try {
+          var r = await A('apaMine', { aid: b.getAttribute('data-pdf') });
+          if (!r.ok) throw new Error(r.error);
+          await Promise.all([loadLib('marked'), loadLib('purify')]);
+          await savePdf(r.content, r.layout, 'AI활용도평가_' + r.label);
+        } catch (e) { E.toast('PDF를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
+        b.disabled = false; b.textContent = t;
+      };
+    });
+  }
+
+  function viewEntry() {
+    VIEW = 'entry';
+    var c = ST.cfg, adm = ST.isAdmin, nx = ST.nextPhase;
+    var min = ST.minutes, lv = ST.level;
+    var h = head('AI 활용도 평가', 'AI와 함께 실제 업무 문서를 만드는 열린 과제입니다. 결과물의 완성도와 AI를 다룬 방식을 함께 보고 레벨을 판정합니다.');
+    h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가' : '응시 완료') + '</h3>' +
+      '<ul class="rules"><li><b>제한 시간 ' + min + '분</b>' + (lv ? ' (현재 확인된 레벨 ' + esc(LVN[lv]) + ' 기준)' : ' (레벨 정보가 없어 기본 시간)') + ' — 시간은 레벨에 따라 달라지며, [평가 시작]을 누르는 순간부터 서버에서 잽니다.</li>' +
+      '<li>AI와 대화는 최대 ' + c.limits.maxMsgs + '회, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
+      '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
+      '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다. 최대 ' + 3 + '회(사전·사후·1개월 후) 응시합니다.</li></ul></div>';
+    if (ST.canStart) {
+      h += '<form class="form" id="apaEntry" autocomplete="off" onsubmit="return false" style="margin-top:14px"><div class="box">' +
+        '<div class="row"><label for="apaJob">내 직무(한 줄)</label><input id="apaJob" type="text" maxlength="100" placeholder="예: 교육 콘텐츠 기획" style="font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);color:var(--ink);box-sizing:border-box"></div>' +
+        (adm ? '<div class="row" style="margin-top:10px"><label>관리자 시험 응시 옵션</label><div class="abar"><select id="apaAdmPh" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)">' +
+          Object.keys(c.phases).map(function (k) { return '<option value="' + k + '"' + (k === nx ? ' selected' : '') + '>' + esc(c.phases[k]) + '</option>'; }).join('') + '</select>' +
+          '<select id="apaAdmLv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="0">시간: 현재 레벨 기준</option>' +
+          [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '">시간: ' + esc(LVN[n]) + ' (' + c.minutes[n] + '분)</option>'; }).join('') + '</select></div></div>' : '') +
+        '<label class="chk" for="apaConsent" style="margin-top:12px"><input id="apaConsent" type="checkbox">입력한 대화와 결과물이 AI 서비스(외부 AI 모델)로 전달되어 응답·채점에 쓰이고, 응시 기록이 담당 관리자의 보관 저장소에 저장되는 것에 동의합니다. 개인정보·기밀은 입력하지 않겠습니다.</label>' +
+        '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions" style="margin-top:14px"><button class="btn" type="submit" id="apaGo">다음: 설문으로</button></div></div></form>';
+    } else h += '<p class="note" style="margin-top:14px">응시 가능한 횟수(3회)를 모두 사용했습니다.</p>';
+    h += pastList();
+    root().innerHTML = h; bindHome(); bindPdf();
+    var f = $('apaEntry');
+    if (f) f.onsubmit = async function (ev) {
+      ev.preventDefault(); var err = $('apaErr'); err.hidden = true;
+      var job = $('apaJob').value.trim();
+      if (!job) { err.textContent = '직무를 한 줄로 입력해 주세요.'; err.hidden = false; return; }
+      if (!$('apaConsent').checked) { err.textContent = '안내 사항에 동의해 주세요.'; err.hidden = false; return; }
+      $('apaGo').disabled = true;
+      if (adm) { ADM.phase = $('apaAdmPh').value; ADM.level = parseInt($('apaAdmLv').value, 10) || 0; }
+      var r = await A('apaStart', { job: job, consent: true, phase: adm ? ADM.phase : undefined });
+      if (!r.ok) { err.textContent = r.error; err.hidden = false; $('apaGo').disabled = false; return; }
+      setState(r); route();
+    };
+  }
+
+  function viewSurvey() {
+    VIEW = 'survey';
+    var h = head('AI 활용도 평가 · 사전 설문', '점수에는 반영되지 않는 참고용 설문입니다. 솔직하게 답해 주세요.');
+    h += '<form id="apaSv" onsubmit="return false">' + ST.cfg.survey.map(function (q) {
+      return '<fieldset class="q" style="border:1px solid var(--line)"><legend style="font-weight:700;padding:0 6px">' + esc(q.id + '. ' + q.t) + (q.multi ? ' <small>(여러 개 선택)</small>' : '') + '</legend><div class="aopts">' +
+        q.o.map(function (o) { return '<label class="pick"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="' + q.id + '" value="' + esc(o) + '"><span><b>' + esc(o) + '</b></span></label>'; }).join('') + '</div></fieldset>';
+    }).join('') + '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions"><button class="btn" type="submit" id="apaGo">다음: 과제 안내</button></div></form>';
+    root().innerHTML = h; bindHome();
+    $('apaSv').onsubmit = async function (ev) {
+      ev.preventDefault(); var sv = {}, err = $('apaErr');
+      for (var i = 0; i < ST.cfg.survey.length; i++) {
+        var q = ST.cfg.survey[i], els = Array.prototype.slice.call($('apaSv').querySelectorAll('[name=' + q.id + ']:checked')).map(function (x) { return x.value; });
+        if (!els.length) { err.textContent = q.id + ' 문항에 응답해 주세요.'; err.hidden = false; return; }
+        sv[q.id] = q.multi ? els : els[0];
+      }
+      $('apaGo').disabled = true;
+      var r = await A('apaSurvey', { aid: ST.active.aid, survey: sv });
+      if (!r.ok) { err.textContent = r.error; err.hidden = false; $('apaGo').disabled = false; return; }
+      setState(r); route();
+    };
+  }
+
+  function viewIntro() {
+    VIEW = 'intro';
+    var a = ST.active, c = ST.cfg, min = (ST.isAdmin && ADM.level) ? c.minutes[ADM.level] : ST.minutes;
+    var h = head('AI 활용도 평가 · ' + a.label, '') +
+      '<div class="box"><div class="lab">과제</div><h3>' + esc(PHN[a.phase] ? c.phases[a.phase] : '') + ' 과제</h3><p style="color:var(--ink)">' + esc(ST.cfg.phases[a.phase]) + ' 평가에서 만들 자료의 주제는 [평가 시작]을 누르면 화면에 나타납니다.</p>' +
+      '<ul class="rules"><li>제한 시간 <b>' + min + '분</b> · AI 대화 최대 ' + c.limits.maxMsgs + '회</li>' +
+      '<li>화면 가운데에서 AI와 대화하고, 오른쪽 편집기에서 결과물을 다듬습니다. AI 답변 아래의 [편집기로 보내기]를 누르면 편집기에 들어갑니다.</li>' +
+      '<li>문서형(A4 세로)과 발표형(가로 슬라이드) 중 이해에 도움이 되는 모양을 직접 고르고, 제출할 때 고른 이유를 한 줄로 적습니다.</li>' +
+      '<li>작성 내용은 30초마다 자동 저장됩니다. 창을 실수로 닫아도 같은 화면에서 이어서 할 수 있고, 시간은 계속 흐릅니다.</li></ul>' +
+      '<div class="actions" style="margin-top:14px"><button class="btn" type="button" id="apaBegin">평가 시작 (' + min + '분)</button></div></div>';
+    root().innerHTML = h; bindHome();
+    $('apaBegin').onclick = async function () {
+      this.disabled = true;
+      var r = await A('apaBegin', { aid: a.aid, level: ADM.level || undefined });
+      if (!r.ok) { E.toast(r.error || '시작하지 못했습니다.'); this.disabled = false; return; }
+      setState(r); route();
+    };
+  }
+
+  /* ---- 작업 화면 ---- */
+  function onVis() {
+    if (!W) return;
+    if (document.hidden) W.hiddenAt = Date.now();
+    else if (W.hiddenAt) { W.ev.blurCount++; W.ev.blurMs += Date.now() - W.hiddenAt; W.hiddenAt = 0; }
+  }
+  function viewWork() {
+    VIEW = 'work';
+    var a = ST.active, msgs = ST.msgs || [];
+    W = { aid: a.aid, att: a, msgs: msgs.slice(), conv: 1, layout: (a.editor && a.editor.layout) || 'document', sends: (a.sends || []).slice(), ev: { blurCount: 0, blurMs: 0, pastes: [] },
+      deadline: Date.parse(a.deadline), total: a.minutes * 60000, used: a.usedMsgs || 0, pending: false, dirty: false, saving: false, mode: 'edit', fit: null, warned: false, done: false };
+    var maxConv = msgs.reduce(function (m, x) { return Math.max(m, x.conv || 1); }, 1); W.nconv = maxConv;
+    var lim = ST.cfg.limits;
+    root().innerHTML = '<div class="apa-top"><h1>AI 활용도 평가 · ' + esc(a.label) + '</h1><span class="tag">작업 중 — 다른 화면으로 나가면 기록됩니다</span></div>' +
+      '<div class="work">' +
+      '<section class="col" aria-label="과제와 남은 시간"><h3>남은 시간</h3><div class="timer" id="apaTime" aria-live="off">--:--</div><div class="meter"><i id="apaMeter" style="width:100%"></i></div>' +
+      '<h3>AI 대화 남은 횟수</h3><div class="timer" style="font-size:26px" id="apaLeft">' + (lim.maxMsgs - W.used) + ' / ' + lim.maxMsgs + '</div>' +
+      '<h3 style="margin-top:14px">과제</h3><div class="atask">' + esc(a.task) + '</div><div class="note" style="font-size:13px">직무: ' + esc(a.job) + '</div></section>' +
+      '<section class="col" aria-label="AI 대화"><h3>AI 대화</h3><div class="convs" id="apaConvs" role="tablist"></div><div class="msgs" id="apaMsgs" aria-live="polite"></div>' +
+      '<div class="composer"><textarea id="apaIn" rows="3" maxlength="' + lim.maxChars + '" placeholder="AI에게 요청하세요. (Enter: 줄바꿈 · Ctrl+Enter: 보내기)"></textarea>' +
+      '<div class="abar" style="justify-content:space-between;margin:0"><span class="note" id="apaCnt" style="font-size:12.5px">0 / ' + lim.maxChars + '자</span><button class="btn sm" type="button" id="apaSend">보내기</button></div></div></section>' +
+      '<section class="col" aria-label="편집기와 미리보기"><div class="abar"><div class="aseg" role="group" aria-label="보기"><button type="button" data-md="edit" aria-pressed="true">편집</button><button type="button" data-md="view" aria-pressed="false">미리보기</button></div>' +
+      '<div class="aseg" role="group" aria-label="페이지 모양"><button type="button" data-ly="document">문서형</button><button type="button" data-ly="slides">발표형</button></div>' +
+      '<span class="note" id="apaSaved" style="font-size:12.5px;margin-left:auto"></span></div>' +
+      '<textarea class="ed" id="apaEd" spellcheck="false" placeholder="AI 답변에서 [편집기로 보내기]를 누르거나 직접 입력하세요. Markdown 또는 HTML을 쓸 수 있습니다."></textarea>' +
+      '<div class="pv" id="apaPv" hidden></div></section>' +
+      '<section class="col side" aria-label="제출"><h3>구성·페이지 모양을 고른 이유</h3><p class="note" style="font-size:13px;margin:0 0 8px">이 결과물의 구성과 페이지 모양(<b id="apaLyName">문서형</b>)을 왜 골랐는지 한 줄로 적어 주세요. 제출하면 수정할 수 없습니다.</p>' +
+      '<textarea class="sta" id="apaWhy" maxlength="300" placeholder="예: 처음 듣는 사람이 흐름을 따라가기 쉽도록 단계별로 나누었다"></textarea><div class="err" id="apaWhyErr" hidden role="alert"></div>' +
+      '<div class="note" id="apaWhyCnt" style="font-size:12.5px;margin-top:6px">0 / 300자</div><button class="btn" type="button" id="apaSubmit">제출하기</button></section></div>';
+    root().classList.add('wk');
+    $('apaEd').value = (a.editor && a.editor.content) || '';
+    paintLayout(); paintConvs(); paintMsgs();
+    wireWork();
+    document.addEventListener('visibilitychange', onVis);
+    hold(true);
+    tick(); tm = setInterval(tick, 1000);
+    saveTm = setInterval(function () { if (W && W.dirty) save('auto'); }, 30000);
+  }
+  function paintLayout() { var ln = $('apaLyName'); if (ln) ln.textContent = W.layout === 'slides' ? '발표형' : '문서형'; root().querySelectorAll('[data-ly]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-ly') === W.layout); }); }
+  function paintConvs() {
+    var h = ''; for (var i = 1; i <= W.nconv; i++) { var cn = W.msgs.filter(function (m) { return (m.conv || 1) === i && m.role === 'user'; }).length; h += '<button type="button" role="tab" data-cv="' + i + '" aria-selected="' + (i === W.conv) + '">대화 ' + i + (cn ? ' (' + cn + ')' : '') + '</button>'; }
+    if (W.nconv < ST.cfg.limits.maxMsgs && W.nconv < 10) h += '<button type="button" data-new="1" title="기억이 이어지지 않는 새 대화창을 엽니다">＋ 새 대화</button>';
+    $('apaConvs').innerHTML = h;
+  }
+  function paintMsgs() {
+    var box = $('apaMsgs'), list = W.msgs.filter(function (m) { return (m.conv || 1) === W.conv; });
+    box.innerHTML = (list.length ? '' : '<p class="note" style="font-size:14px"><b>대화 ' + W.conv + '</b>에는 아직 주고받은 내용이 없습니다. 대화창마다 기록이 따로이며, 새 대화는 앞선 대화를 기억하지 않습니다.</p>') + list.map(function (m) {
+      if (m.role === 'user') return '<div class="m u">' + esc(m.content) + '</div>';
+      return '<div class="m a">' + md(m.content) + (m.truncated ? '<p class="note" style="font-size:12.5px">※ 답변이 길어 중간에 잘렸습니다. "이어서 써줘"라고 요청할 수 있습니다.</p>' : '') +
+        '<div class="acts"><button class="btn sm ghost" type="button" data-send="' + m.seq + '" data-mode="replace">편집기로 보내기(바꾸기)</button><button class="btn sm ghost" type="button" data-send="' + m.seq + '" data-mode="append">끝에 붙이기</button></div></div>';
+    }).join('') + (W.pending ? '<div class="thinking"><span class="spin"></span>AI가 답변을 쓰는 중입니다… (최대 1~2분)</div>' : '');
+    box.scrollTop = box.scrollHeight;
+  }
+  function wireWork() {
+    var inp = $('apaIn'), lim = ST.cfg.limits;
+    inp.oninput = function () { $('apaCnt').textContent = inp.value.length + ' / ' + lim.maxChars + '자'; };
+    inp.onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } };
+    inp.addEventListener('paste', function (e) { var t = (e.clipboardData && e.clipboardData.getData('text')) || ''; W.ev.pastes.push({ where: 'chat', size: t.length, at: new Date().toISOString() }); });
+    var ed = $('apaEd');
+    ed.addEventListener('paste', function (e) { var t = (e.clipboardData && e.clipboardData.getData('text')) || ''; W.ev.pastes.push({ where: 'editor', size: t.length, at: new Date().toISOString() }); });
+    ed.oninput = function () { W.dirty = true; $('apaSaved').textContent = '저장 대기'; };
+    $('apaSend').onclick = send;
+    $('apaSubmit').onclick = confirmSubmit;
+    $('apaWhy').addEventListener('input', function () { $('apaWhyCnt').textContent = this.value.length + ' / 300자'; $('apaWhyErr').hidden = true; });
+    $('apaConvs').onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.getAttribute('data-new')) { W.nconv++; W.conv = W.nconv; } else if (b.getAttribute('data-cv')) W.conv = parseInt(b.getAttribute('data-cv'), 10); else return;
+      paintConvs(); paintMsgs();
+    };
+    $('apaMsgs').onclick = function (e) {
+      var b = e.target.closest('[data-send]'); if (!b) return;
+      var m = W.msgs.filter(function (x) { return x.seq === parseInt(b.getAttribute('data-send'), 10); })[0]; if (!m) return;
+      var txt = pickDoc(m.content), mode = b.getAttribute('data-mode');
+      $('apaEd').value = mode === 'append' && $('apaEd').value ? $('apaEd').value.replace(/\s+$/, '') + '\n\n' + txt : txt;
+      W.sends.push({ seq: m.seq, mode: mode, at: new Date().toISOString() }); W.dirty = true;
+      if (isHtml(txt) && /<section\b/i.test(txt) && W.layout !== 'slides') { /* 발표형으로 바꿀지는 응시자가 직접 고릅니다 */ }
+      save('send_to_editor', m.seq); E.toast('편집기에 넣었습니다');
+      if (W.mode === 'view') drawPv();
+    };
+    root().querySelectorAll('[data-md]').forEach(function (b) { b.onclick = function () { setMode(b.getAttribute('data-md')); }; });
+    root().querySelectorAll('[data-ly]').forEach(function (b) { b.onclick = function () { if (W.layout === b.getAttribute('data-ly')) return; W.layout = b.getAttribute('data-ly'); W.dirty = true; paintLayout(); save('layout_change'); if (W.mode === 'view') drawPv(); }; });
+  }
+  function setMode(m) {
+    W.mode = m; root().querySelectorAll('[data-md]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-md') === m); });
+    $('apaEd').hidden = m !== 'edit'; $('apaPv').hidden = m !== 'view';
+    if (m === 'view') drawPv();
+  }
+  function drawPv() { var v = $('apaPv'); W.fit = renderInto(v, $('apaEd').value, W.layout); }
+  window.addEventListener('resize', function () { if (W && W.fit && VIEW === 'work') W.fit(); });
+
+  async function send() {
+    if (!W || W.pending || W.done) return;
+    var inp = $('apaIn'), text = inp.value.trim(), lim = ST.cfg.limits;
+    if (!text) return;
+    if (W.used >= lim.maxMsgs) { E.toast('대화 횟수를 모두 사용했습니다.'); return; }
+    var conv = W.conv; W.pending = true; $('apaSend').disabled = true;
+    W.msgs.push({ seq: -1, conv: conv, role: 'user', content: text }); inp.value = ''; inp.oninput(); paintMsgs();
+    var r = await A('apaChat', { aid: W.aid, conv: conv, text: text });
+    if (!W) return;
+    W.msgs = W.msgs.filter(function (m) { return m.seq !== -1; });
+    W.pending = false; $('apaSend').disabled = false;
+    if (r.usedMsgs != null) { W.used = r.usedMsgs; $('apaLeft').textContent = (lim.maxMsgs - W.used) + ' / ' + lim.maxMsgs; }
+    if (r.userSeq) W.msgs.push({ seq: r.userSeq, conv: conv, role: 'user', content: text });
+    if (r.ok) W.msgs.push(r.reply);
+    else {
+      if (!r.userSeq) inp.value = text;
+      W.msgs.push({ seq: 0, conv: conv, role: 'ai', content: '⚠ ' + (r.error || 'AI 답변을 받지 못했습니다.'), failed: true });
+      if (r.code === 'time') finish(true);
+    }
+    paintConvs(); paintMsgs();
+  }
+
+  function payload(trigger, fromSeq) {
+    return { aid: W.aid, editor: { content: $('apaEd').value, layout: W.layout }, trigger: trigger, fromSeq: fromSeq, sends: W.sends, events: W.ev };
+  }
+  async function save(trigger, fromSeq) {
+    if (!W || W.saving || W.done) return;
+    W.saving = true; var el = $('apaSaved'); if (el) el.textContent = '저장 중…';
+    var r = await A('apaSave', payload(trigger || 'auto', fromSeq));
+    if (!W) return;
+    W.saving = false;
+    if (r.ok) { W.dirty = false; if (el) el.textContent = '저장됨 ' + new Date().toTimeString().slice(0, 5); }
+    else if (el) el.textContent = r.code === 'time' ? '시간 종료' : '저장 실패 — 다시 시도합니다';
+  }
+  function tick() {
+    if (!W || !$('apaTime')) { clearInterval(tm); return; }
+    var left = W.deadline - nowS(), t = $('apaTime');
+    t.textContent = mmss(left); t.className = 'timer' + (left <= 120000 ? ' warn' : '');
+    $('apaMeter').style.width = Math.max(0, Math.min(100, left / W.total * 100)) + '%';
+    if (left <= 120000 && !W.warned) { W.warned = true; E.toast('남은 시간이 2분입니다. 마무리해 주세요.'); }
+    if (left <= 0 && !W.done) finish(true);
+  }
+
+  function confirmSubmit() {
+    if (!W || W.done) return;
+    var why = $('apaWhy').value.trim();
+    if (why.length < 3) { $('apaWhyErr').textContent = '구성·페이지 모양을 고른 이유를 한 줄로 적어 주세요.'; $('apaWhyErr').hidden = false; $('apaWhy').focus(); return; }
+    var o = document.createElement('div'); o.className = 'ovl'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.innerHTML = '<div class="box"><div class="lab">제출 전 확인</div><h3>지금 제출할까요?</h3><p>제출하면 수정할 수 없습니다. 결과물과 고른 이유가 그대로 제출됩니다.</p>' +
+      '<div class="actions" style="margin-top:12px"><button class="btn" type="button" id="apaOk">제출하기</button><button class="btn ghost" type="button" id="apaNo">돌아가기</button></div></div>';
+    document.body.appendChild(o); $('apaOk').focus();
+    $('apaNo').onclick = function () { o.remove(); };
+    $('apaOk').onclick = function () { o.remove(); finish(false, why); };
+  }
+  async function finish(auto, why) {
+    if (!W || W.done) return; W.done = true;
+    var body = $('apaApp'); var pn = document.querySelector('.ovl'); if (pn) pn.remove();
+    stopTimers();
+    var p = { aid: W.aid, content: $('apaEd').value, layout: W.layout, reason: why || '', auto: !!auto, sends: W.sends, events: W.ev };
+    root().innerHTML = head('AI 활용도 평가', '', false) + '<p class="thinking"><span class="spin"></span>' + (auto ? '시간이 끝나 자동으로 제출하는 중입니다…' : '제출하는 중입니다…') + '</p>';
+    var r = await A('apaSubmit', p), tries = 0;
+    while (!r.ok && r.code !== 'state' && tries < 3) { await sleep(1500); r = await A('apaSubmit', p); tries++; }
+    W = null; ST = null;
+    if (!r.ok && r.code !== 'state') {
+      root().innerHTML = head('AI 활용도 평가') + fail(r) + '<p class="note">작성한 내용은 마지막 자동 저장본으로 보관되어 있습니다. 잠시 후 다시 열어 확인해 주세요.</p>'; bindHome(); return;
+    }
+    setState(await A('apaState'));
+    await renderResult(p.aid, p.content, p.layout, { done: true, auto: auto });
+  }
+  function sgn(n) { n = Number(n) || 0; return (n > 0 ? '+' : '') + n; }
+  function resultBox(r) {
+    function ul(a) { return a && a.length ? '<ul class="rules">' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="note">-</p>'; }
+    var lv = r.level === 'REVIEW' ? '담당자 확인 후 확정됩니다' : r.levelLabel;
+    return '<div class="box"><div class="lab">평가 결과 · ' + esc(r.label) + '</div><h3>' + esc(lv) + '</h3>' +
+      '<div class="rkpi"><div><b>' + esc(r.resultScore) + '</b><span>결과 점수 (100점 만점)</span></div><div><b>' + sgn(r.addedValue) + '</b><span>AI에게 그냥 맡겼을 때 대비 점수 (참고)</span></div><div><b>' + r.methodCount + ' / 6</b><span>AI 활용 방식 · ' + esc(r.methodGrade) + '</span></div></div>' +
+      '<p class="note" style="margin:8px 0 0">레벨은 결과 점수 구간과 AI 활용 방식을 보고 정합니다. 가장 높은 Lv.4는 같은 과제를 AI에게 그냥 맡겼을 때보다 결과가 눈에 띄게 좋아야 받을 수 있어, 위의 대비 점수를 함께 봅니다.</p>' +
+      (r.summary ? '<p style="margin:10px 0 0;line-height:1.7">' + esc(r.summary) + '</p>' : '') +
+      (r.pending ? '<p class="note">일부 판정은 담당자가 확인한 뒤 확정되며, 확정되면 점수가 달라질 수 있습니다.</p>' : '') +
+      '<h4 class="rh">잘한 점</h4>' + ul(r.strengths) + '<h4 class="rh">보완·개선하면 좋은 점</h4>' + ul(r.improvements) +
+      '<h4 class="rh">결과물 항목별 점수</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>점수</th><th>근거</th></tr></thead><tbody>' +
+      r.items.map(function (i) { return '<tr><td>' + esc(i.name) + '</td><td>' + i.score + ' / 3</td><td>' + esc(i.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<h4 class="rh">AI 활용 방식</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>결과</th><th>근거</th></tr></thead><tbody>' +
+      r.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+  }
+  /* 제출본 평가(처음이면 AI가 채점하고, 이미 했으면 저장된 결과를 보여 줌) */
+  async function renderResult(aid, content, layout, o) {
+    o = o || {};
+    var ttl = o.done ? '제출이 완료되었습니다' : 'AI 활용도 평가 결과';
+    var r = await A('apaMyResult', { aid: aid });
+    if (r.ok && !r.result) {
+      root().innerHTML = head(ttl, '', false) + '<p class="thinking"><span class="spin"></span>' + (o.auto ? '시간이 끝나 자동으로 제출되었습니다. ' : '') + 'AI가 결과물을 평가하는 중입니다… (1~2분 걸립니다. 이 화면을 닫지 마세요)</p>';
+      var imgs = String(content || '').trim() ? await judgeImages(content, layout) : [];
+      r = await A('apaMyResult', { aid: aid, run: true, images: { cand: imgs } });
+    }
+    var body = r.ok && r.result ? resultBox(r.result) : '<div class="box"><div class="lab">평가</div>' + fail(r) + '<div class="actions"><button class="btn" type="button" id="apaRetry">다시 평가하기</button></div></div>';
+    root().innerHTML = head(ttl, o.done ? (o.auto ? '시간 종료로 자동 제출되었습니다. ' : '') + '수고하셨습니다. 제출한 결과물은 PDF로 받아 보관할 수 있습니다.' : '', !o.done) + body +
+      '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" data-pdf="' + esc(aid) + '">결과물 PDF 받기</button>' + (o.done ? '<button class="btn ghost" type="button" id="apaHome2">홈으로</button>' : '') + '</div>';
+    bindPdf(); bindHome();
+    if (o.done) $('apaHome2').onclick = function () { VIEW = 'home'; E.home(); };
+    var rt = $('apaRetry'); if (rt) rt.onclick = function () { renderResult(aid, content, layout, o); };
+  }
+  async function openResult(aid) {
+    busy('결과를 불러오는 중입니다…');
+    var m = await A('apaMine', { aid: aid });
+    if (!m.ok) { root().innerHTML = head('AI 활용도 평가') + fail(m); bindHome(); return; }
+    await renderResult(aid, m.content, m.layout, {});
+  }
+
+  /* ------------------------------------------------------------ 홈 카드 */
+  function homeStatus(stEl, btn) {
+    if (!stEl) return;
+    function paint() {
+      if (!ST) { stEl.innerHTML = '<span class="chipx">불러오는 중</span>'; return; }
+      var a = ST.active, h = '';
+      ST.past.forEach(function (p) { h += '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>'; });
+      if (a) h += '<span class="chipx">' + esc(a.label) + ' ' + esc(STN[a.status] || '') + '</span>';
+      if (!h) h = '<span class="chipx">미응시</span>';
+      stEl.innerHTML = h;
+      if (btn) btn.textContent = a ? '이어서 진행' : ST.canStart ? 'AI 활용도 평가 시작' : '제출 내역 보기';
+    }
+    paint();
+    if (!ST || Date.now() - STAT > 20000) A('apaState').then(function (r) { if (r.ok) { setState(r); } paint(); });
+  }
+
+  /* ------------------------------------------------------------ 관리자 */
+  function levelChip(r) {
+    if (!r.level) return '<span class="muted">-</span>';
+    return '<b>' + esc(LEVEL_OF[r.level] || r.level) + '</b>';
+  }
+  async function adminOpen() {
+    injectCss(); var el = $('adApa'); if (!el) return;
+    el.classList.add('apa'); el.innerHTML = '<p class="thinking"><span class="spin"></span>불러오는 중…</p>';
+    await Promise.all([loadLib('marked'), loadLib('purify')]).catch(function () {});
+    var r = await A('apaAdminList');
+    if (!r.ok) { el.innerHTML = fail(r); return; }
+    AD.rows = r.rows; AD.cfg = r.cfg; adminList();
+  }
+  function adminList() {
+    var el = $('adApa'), rows = AD.rows.slice(), f = AD.filter;
+    var sub = rows.filter(function (x) { return x.status === 'submitted'; }), unscored = rows.filter(function (x) { return x.status === 'submitted' && !x.scored; }), review = rows.filter(function (x) { return x.needsReview; });
+    var shown = rows.filter(function (x) { return (!f.ph || x.phase === f.ph) && (!f.lv || String(x.lv) === f.lv) && (!f.stt || (f.stt === 'review' ? x.needsReview : f.stt === 'unscored' ? (x.status === 'submitted' && !x.scored) : x.status === f.stt)); });
+    var dist = [0, 0, 0, 0, 0]; rows.forEach(function (x) { if (x.scored || x.reviewed) dist[x.lv || 0]++; });
+    var tot = dist.reduce(function (a, b) { return a + b; }, 0), cols = ['#9aa0ac', '#cfd3dc', '#ffd84a', '#8bc34a', '#2e9d5f'];
+    var h = '<h2 style="font-size:20px">AI 활용도 평가</h2><p class="note">응시 기록은 담당자의 구글 드라이브 폴더에 파일로 저장되고, 이 목록은 시트의 요약을 보여 줍니다. AI 채점 결과는 참고용이며, 사람 검토 점수를 따로 저장해 최종 판정에 씁니다.</p>' +
+      '<div class="kpis"><div class="kpi"><b class="num">' + rows.length + '</b><span>전체 응시</span></div><div class="kpi"><b class="num">' + sub.length + '</b><span>제출 완료</span></div><div class="kpi"><b class="num">' + unscored.length + '</b><span>채점 대기</span></div><div class="kpi"><b class="num">' + review.length + '</b><span>사람 검토 필요</span></div></div>' +
+      '<div class="lvbar" title="레벨 분포">' + (tot ? dist.map(function (n, i) { return n ? '<i style="width:' + n / tot * 100 + '%;background:' + cols[i] + '" title="' + (i ? LVN[i] : '사람 검토') + ' ' + n + '명"></i>' : ''; }).join('') : '') + '</div>' +
+      '<div class="note" style="font-size:13px">' + (tot ? [1, 2, 3, 4].map(function (i) { return LVN[i] + ' ' + dist[i]; }).join(' · ') + (dist[0] ? ' · 사람 검토 ' + dist[0] : '') : '채점된 응시가 아직 없습니다.') + '</div>' +
+      '<div class="abar" style="margin-top:12px"><select id="apaFph" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">시점 전체</option>' + Object.keys(PHN).map(function (k) { return '<option value="' + k + '"' + (f.ph === k ? ' selected' : '') + '>' + PHN[k] + '</option>'; }).join('') + '</select>' +
+      '<select id="apaFlv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">레벨 전체</option>' + [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (f.lv === String(n) ? ' selected' : '') + '>' + LVN[n] + '</option>'; }).join('') + '</select>' +
+      '<select id="apaFst" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">상태 전체</option><option value="working"' + (f.stt === 'working' ? ' selected' : '') + '>진행 중</option><option value="submitted"' + (f.stt === 'submitted' ? ' selected' : '') + '>제출 완료</option><option value="unscored"' + (f.stt === 'unscored' ? ' selected' : '') + '>채점 대기</option><option value="review"' + (f.stt === 'review' ? ' selected' : '') + '>검토 필요</option></select>' +
+      '<button class="btn sm" type="button" id="apaScoreAll"' + (unscored.length ? '' : ' disabled') + '>채점 대기 ' + unscored.length + '건 채점</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
+      '<div class="note" id="apaProg" hidden></div>' +
+      '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>직무</th><th>상태</th><th>레벨</th><th>결과점수</th><th>부가가치</th><th>표시</th><th></th></tr></thead><tbody>' +
+      (shown.length ? shown.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.customer) + '</td><td>' + esc(PHN[x.phase] || x.phase) + '</td><td>' + esc(x.job) + '</td><td>' + esc(STN[x.status] || x.status) + (x.closed ? ' <small>(자동 마감)</small>' : '') + '</td><td>' + levelChip(x) + (x.reviewed ? ' <small>(사람)</small>' : '') + '</td><td class="c">' + (x.resultScore === '' ? '-' : esc(x.resultScore)) + '</td><td class="c">' + (x.addedValue === '' ? '-' : esc(x.addedValue)) + '</td><td>' + (x.needsReview ? '<span class="tag">검토 필요</span>' : '') + '</td><td><button class="btn sm ghost" type="button" data-open="' + esc(x.aid) + '">상세</button></td></tr>';
+      }).join('') : '<tr><td colspan="10" class="muted">조건에 맞는 응시가 없습니다.</td></tr>') + '</tbody></table></div>';
+    el.innerHTML = h;
+    $('apaFph').onchange = function () { f.ph = this.value; adminList(); };
+    $('apaFlv').onchange = function () { f.lv = this.value; adminList(); };
+    $('apaFst').onchange = function () { f.stt = this.value; adminList(); };
+    $('apaReload').onclick = adminOpen;
+    $('apaTry').onclick = function () { open(); };
+    $('apaCsv').onclick = async function () {
+      var r = await A('apaAdminExport'); if (!r.ok) { E.toast(r.error); return; }
+      E.download('AI활용도평가_' + E.stampName() + '.csv', E.toCSV(r.rows), 'text/csv;charset=utf-8');
+    };
+    $('apaScoreAll').onclick = async function () {
+      var btn = this, pr = $('apaProg'); btn.disabled = true; pr.hidden = false; var okN = 0, bad = 0;
+      for (var i = 0; i < unscored.length; i++) {
+        pr.textContent = '채점 중 ' + (i + 1) + ' / ' + unscored.length + ' — 이 화면을 닫지 마세요. (한 건에 1~3분)';
+        var r = await scoreOne(unscored[i].aid); if (r.ok) okN++; else { bad++; if (r.code === 'ai' && /키/.test(r.error || '')) { pr.textContent = r.error; break; } }
+      }
+      pr.textContent = '채점 완료 ' + okN + '건' + (bad ? ', 실패 ' + bad + '건(상세 화면에서 다시 시도)' : ''); await sleep(800); adminOpen();
+    };
+    el.onclick = function (e) { var b = e.target.closest('[data-open]'); if (b) adminDetail(b.getAttribute('data-open')); };
+  }
+  async function scoreOne(aid) {
+    var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) return g;
+    var a = g.rec.att, sub = a.submission || { content: (a.editor && a.editor.content) || '', layout: (a.editor && a.editor.layout) || 'document' };
+    var b = await A('apaAdminBaseline', { aid: aid }); if (!b.ok) return b;
+    var ci = String(sub.content || '').trim() ? await judgeImages(sub.content, sub.layout) : [], bi = await judgeImages(b.baseline.content, 'document');
+    return A('apaAdminScore', { aid: aid, images: { cand: ci, base: bi } });
+  }
+
+  function adminFeedback(f) {
+    if (!f) return '';
+    var li = function (a) { return (a || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); };
+    return '<div class="box" style="margin-top:14px"><div class="lab">응시자에게 나간 코멘트 (' + (f.source === 'ai' ? 'AI 작성' : '기준 문구') + ')</div>' +
+      (f.summary ? '<p style="color:var(--ink);margin:6px 0">' + esc(f.summary) + '</p>' : '') +
+      (f.strengths && f.strengths.length ? '<div class="lab">잘한 점</div><ul class="rules">' + li(f.strengths) + '</ul>' : '') +
+      (f.improvements && f.improvements.length ? '<div class="lab">보완·개선하면 좋은 점</div><ul class="rules">' + li(f.improvements) + '</ul>' : '') + '</div>';
+  }
+  function scoreTable(cfg, run, base) {
+    if (!run) return '<p class="note">아직 채점하지 않았습니다.</p>';
+    var r7 = cfg.items.map(function (it) {
+      var c = run.candidate[it.id], b = base && base[it.id];
+      return '<div class="r"><b>' + it.id + '</b><div>' + esc(it.name) + '<div class="ev">' + esc(c.evidence || '') + '</div></div><b>' + c.score + (b ? ' <small class="muted">(기본값 ' + b.score + ')</small>' : '') + '</b></div>';
+    }).join('');
+    var k6 = cfg.ks.map(function (k) { var m = run.method[k.id]; return '<div class="r"><b>' + k.id + '</b><div>' + esc(k.name) + '<div class="ev">' + esc(m.evidence || '') + '</div></div><b>' + (m.done ? '✓' : '–') + '</b></div>'; }).join('');
+    return '<div class="kpis"><div class="kpi"><b class="num">' + run.resultScore + '</b><span>결과 점수</span></div><div class="kpi"><b class="num">' + run.baselineScore + '</b><span>AI 기본값 점수</span></div><div class="kpi"><b class="num">' + run.addedValue + '</b><span>부가가치</span></div><div class="kpi"><b class="num">' + esc(run.r) + '</b><span>결과 등급</span></div><div class="kpi"><b class="num">' + esc(run.methodGrade) + '</b><span>방식 등급(' + run.methodCount + '/6)</span></div></div>' +
+      '<p><b>판정 레벨: ' + esc(LEVEL_OF[run.level] || run.level) + '</b></p>' +
+      (run.flags && run.flags.length ? '<div class="box w"><div class="lab">검토 표시</div><ul class="rules">' + run.flags.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<div class="score"><h3 style="margin:10px 0 0;font-size:15px">결과물 평가 (0~3점)</h3>' + r7 + '<h3 style="margin:14px 0 0;font-size:15px">AI 활용 방식 (핵심 결정 6가지)</h3>' + k6 + '</div>';
+  }
+  async function adminDetail(aid) {
+    var el = $('adApa'); el.innerHTML = '<p class="thinking"><span class="spin"></span>불러오는 중…</p>';
+    var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) { el.innerHTML = fail(g) + '<button class="btn sm ghost" type="button" id="apaBack">← 목록</button>'; $('apaBack').onclick = adminOpen; return; }
+    var rec = g.rec, a = rec.att, sc = rec.score || {}, cfg = g.cfg, sub = a.submission, base = sc.baseline, ai = sc.ai, hu = sc.human, run = hu || ai;
+    var ev = a.events || {}, sv = a.survey || {};
+    var h = '<div class="apa-top"><h2 style="font-size:20px;margin:0">' + esc(a.name) + ' · ' + esc(PHN[a.phase] || a.phase) + '</h2><button class="btn sm ghost" type="button" id="apaBack">← 목록</button></div>' +
+      '<p class="note">고객사 ' + esc(a.customer || '-') + ' · 직무 ' + esc(a.job) + ' · 제한 ' + esc(a.minutes) + '분(시작 시 레벨 ' + (a.levelAtStart ? esc(LVN[a.levelAtStart]) : '정보 없음') + ') · 시작 ' + esc(fdt(a.startedAt)) + ' · 제출 ' + esc(fdt(a.submittedAt)) + ' · 대화 ' + (a.usedMsgs || 0) + '회 · 화면 이탈 ' + (ev.blurCount || 0) + '회/' + Math.round((ev.blurMs || 0) / 1000) + '초 · 붙여넣기 ' + ((ev.pastes || []).length) + '회 · 채점 기준 ' + esc(cfg.version) + '</p>' +
+      '<div class="abar"><button class="btn sm" type="button" id="apaRescore">' + (ai ? 'AI 다시 채점' : 'AI 채점') + '</button><button class="btn sm ghost" type="button" id="apaPdf"' + (a.status === 'submitted' || (a.editor && a.editor.content) ? '' : ' disabled') + '>결과물 PDF</button><button class="btn sm ghost" type="button" id="apaDel" style="margin-left:auto">이 응시 삭제</button></div>' +
+      '<div class="note" id="apaMsg" hidden></div>' +
+      '<div class="box" style="margin:12px 0"><div class="lab">과제</div><p style="color:var(--ink);margin:4px 0 0">' + esc(a.task) + '</p></div>' +
+      '<div class="cmp"><div><h3 style="font-size:15px">응시자 결과물 (' + (sub && sub.layout === 'slides' || (!sub && a.editor && a.editor.layout === 'slides') ? '발표형' : '문서형') + ')</h3><div class="pv" id="apaPvC"></div>' + (sub && sub.reason ? '<p class="note">고른 이유: ' + esc(sub.reason) + '</p>' : '') + '</div>' +
+      '<div><h3 style="font-size:15px">AI 기본값 (고정 문장 한 번 요청)</h3><div class="pv" id="apaPvB">' + (base ? '' : '<p class="note">채점하면 생성됩니다.</p>') + '</div>' + (base ? '<p class="note" style="font-size:12.5px">요청: ' + esc(base.prompt) + '</p>' : '') + '</div></div>' +
+      '<h3 style="margin-top:18px">' + (hu ? '사람 검토 결과(최종)' : 'AI 채점 결과') + '</h3>' + scoreTable(cfg, run, ai && ai.baselineItems) + adminFeedback(ai && ai.feedback) +
+      (hu ? '<p class="note">사유: ' + esc(hu.note) + ' · AI 판정은 ' + esc(LEVEL_OF[ai.level] || ai.level) + '</p>' : '');
+    if (ai) {
+      h += '<div class="box" style="margin-top:14px"><div class="lab">사람 검토 입력 (사유 필수)</div><div class="score">' + cfg.items.map(function (it) {
+        var cur = (hu || ai).candidate[it.id].score; return '<div class="r" style="grid-template-columns:70px 1fr 90px"><b>' + it.id + '</b><div>' + esc(it.name) + '</div><select data-hc="' + it.id + '" style="font:inherit;padding:6px;border-radius:8px;border:1.5px solid var(--line)">' + [0, 1, 2, 3].map(function (n) { return '<option' + (n === cur ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>';
+      }).join('') + cfg.ks.map(function (k) { var cur = (hu || ai).method[k.id].done; return '<label class="chk" style="margin-top:6px"><input type="checkbox" data-hk="' + k.id + '"' + (cur ? ' checked' : '') + '>' + k.id + ' ' + esc(k.name) + '</label>'; }).join('') +
+        '</div><textarea id="apaNote" rows="2" maxlength="500" placeholder="점수를 조정한 이유 (필수)" style="margin-top:8px"></textarea><div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="apaSaveRev">사람 검토 저장</button></div></div>';
+    }
+    var byConv = {}; rec.msgs.forEach(function (m) { (byConv[m.conv || 1] = byConv[m.conv || 1] || []).push(m); });
+    h += '<details style="margin-top:14px"><summary><b>대화 기록 (' + rec.msgs.length + '건)</b></summary><div class="log">' + (rec.msgs.map(function (m) { return '<div class="m ' + (m.role === 'user' ? 'u' : 'a') + '"><small class="muted">#' + m.seq + ' · 대화 ' + (m.conv || 1) + ' · ' + (m.role === 'user' ? '응시자' : 'AI') + '</small><div style="white-space:pre-wrap">' + esc(m.content) + '</div></div>'; }).join('') || '<p class="note">대화가 없습니다.</p>') + '</div></details>' +
+      '<details style="margin-top:8px"><summary><b>편집 기록·설문</b></summary><p class="note">편집 저장 ' + ((a.snaps || []).length) + '회 · 편집기로 보낸 AI 답변 ' + ((a.sends || []).length) + '회</p><p class="note">설문: ' + (cfg.survey.map(function (q) { var v = sv[q.id]; return esc(q.id) + ' ' + esc(Array.isArray(v) ? v.join(', ') : v || '-'); }).join(' · ')) + '</p></details>';
+    el.innerHTML = h;
+    var cl = sub ? sub.layout : (a.editor && a.editor.layout) || 'document';
+    Promise.all([loadLib('marked'), loadLib('purify')]).then(function () {
+      var cf = renderInto($('apaPvC'), (sub ? sub.content : (a.editor && a.editor.content)) || '', cl), bf = base ? renderInto($('apaPvB'), base.content, 'document') : null;
+      setTimeout(function () { cf(); if (bf) bf(); }, 700);
+    });
+    $('apaBack').onclick = adminOpen;
+    var msg = $('apaMsg');
+    $('apaRescore').onclick = async function () {
+      this.disabled = true; msg.hidden = false; msg.textContent = 'AI가 채점하는 중입니다… (1~3분)';
+      var r = await scoreOne(aid);
+      if (!r.ok) { msg.textContent = r.error || '채점하지 못했습니다.'; this.disabled = false; return; }
+      adminDetail(aid);
+    };
+    $('apaPdf').onclick = async function () { this.disabled = true; try { await loadLib('pdf'); await savePdf((sub ? sub.content : (a.editor && a.editor.content)) || '', cl, 'AI활용도_' + a.name + '_' + (PHN[a.phase] || a.phase)); } catch (e) { E.toast('PDF를 만들지 못했습니다.'); } this.disabled = false; };
+    $('apaDel').onclick = async function () {
+      if (!window.confirm('이 응시 기록(대화·결과물·점수)을 삭제합니다. 드라이브 파일은 휴지통으로 이동합니다. 계속할까요?')) return;
+      var r = await A('apaAdminDelete', { aid: aid }); if (!r.ok) { E.toast(r.error); return; } E.toast('삭제했습니다'); adminOpen();
+    };
+    var sr = $('apaSaveRev');
+    if (sr) sr.onclick = async function () {
+      var cand = {}, meth = {};
+      el.querySelectorAll('[data-hc]').forEach(function (s) { cand[s.getAttribute('data-hc')] = parseInt(s.value, 10); });
+      el.querySelectorAll('[data-hk]').forEach(function (s) { meth[s.getAttribute('data-hk')] = s.checked ? 1 : 0; });
+      var note = $('apaNote').value.trim(); if (!note) { msg.hidden = false; msg.textContent = '수정 사유를 입력해 주세요.'; return; }
+      var r = await A('apaAdminReview', { aid: aid, cand: cand, meth: meth, note: note });
+      if (!r.ok) { msg.hidden = false; msg.textContent = r.error; return; }
+      E.toast('사람 검토를 저장했습니다'); adminDetail(aid);
+    };
+  }
+
+  window.EDUXAPA = {
+    init: function (edux) { E = edux; },
+    open: open,
+    homeStatus: homeStatus,
+    adminOpen: adminOpen
+  };
+})();
