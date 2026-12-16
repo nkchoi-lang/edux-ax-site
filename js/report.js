@@ -1,6 +1,6 @@
 ﻿/* 개인 종합 리포트 — 내 STEP 1·2·4 결과를 한 화면에 모아 보여 줍니다(읽기 전용).
  *  - STEP 1 기본 진단: 4개 역량 축(index.html 의 E.step1() 에서 받음)
- *  - STEP 2 업무 역량평가: 사전·사후 영역 점수, 증빙(E1 절감 시간 등) — AX2.byCode
+ *  - STEP 2 업무 역량평가: 1차·2차 영역 점수, 증빙(E1 절감 시간 등) — AX2.byCode
  *  - STEP 4 AI 활용도: 서버에 저장된 내 채점 결과(apaState → apaMyResult)
  * 새 데이터를 저장하지 않고, 이미 있는 결과만 읽어 그립니다. 없는 칸은 숨기거나 '아직 없음'으로 표시합니다. */
 (function () {
@@ -111,7 +111,7 @@
     var k = '';
     if (cur) {
       var sc = cur.sc.overall / 4 * 100, d = pre && post ? sc - pre.sc.overall / 4 * 100 : null;
-      k += kpi('종합 업무 역량 점수', f1(sc), d == null ? '' : sg(d) + '점', d == null ? '업무 역량평가 ' + (post ? '사후' : '사전') + ' · 100점 환산' : '사전 ' + f1(pre.sc.overall / 4 * 100) + ' → 현재 · 100점 환산', d == null ? '' : d >= 0 ? 'up' : 'dn');
+      k += kpi('종합 업무 역량 점수', f1(sc), d == null ? '' : sg(d) + '점', d == null ? '업무 역량평가 ' + (post ? '2차' : '1차') + ' · 100점 환산' : '1차 ' + f1(pre.sc.overall / 4 * 100) + ' → 현재 · 100점 환산', d == null ? '' : d >= 0 ? 'up' : 'dn');
     } else if (s1) {
       k += kpi('기본 진단 점수', f1(s1.pc), '점', 'AX 역량 기본 진단 · 100점 환산', '');
     } else k += kpi('종합 업무 역량 점수', '-', '', '업무 역량평가 응시 전', '');
@@ -120,12 +120,12 @@
     if (post && hrs > 0) {
       var e1 = post.rec.ev && post.rec.ev.e1, red = e1 && +e1.before > 0 ? (e1.before - e1.after) / e1.before * 100 : null;
       k += kpi('월 업무 절감 시간', f1(hrs) + '<small>시간</small>', red != null ? '−' + Math.round(red) + '%' : '', ev.monthlyMin ? '증빙으로 인정된 값' : '추정값(직접 측정·기록 확인 시 인정)', 'up');
-    } else k += kpi('월 업무 절감 시간', '-', '', post ? '사후 기록에 절감 시간이 없습니다' : '사후 평가 후 표시됩니다', '');
+    } else k += kpi('월 업무 절감 시간', '-', '', post ? '2차 기록에 절감 시간이 없습니다' : '2차 평가 후 표시됩니다', '');
     if (latestApa) k += kpi('AI 활용도 레벨', esc(latestApa.levelLabel || (latestApa.level === 'REVIEW' ? '확인 중' : '-')), '', '결과 점수 ' + f1(latestApa.resultScore) + (latestApa.methodGrade ? ' · 방식 ' + esc(latestApa.methodGrade) : '') + ' (' + esc(latestApa.label) + ')', '');
     else k += kpi('AI 활용도 레벨', '-', '', '활용도 평가 응시 전', '');
     if (ev) k += kpi('증빙 점수', ev.count + '<small>/ 4</small>', '', '확정 레벨 Lv.' + post.conf + ' (작성 평가 Lv.' + post.sel + ')', '');
     else if (s1) k += kpi('기본 진단 레벨', 'Lv.' + s1.lv, '', f1(s1.pt) + ' / 5점 · 안정적으로 푼 난이도 ' + s1.reach + '단계', '');
-    else k += kpi('증빙 점수', '-', '', '사후 평가 후 표시됩니다', '');
+    else k += kpi('증빙 점수', '-', '', '2차 평가 후 표시됩니다', '');
     h += '<div class="rp-kpis">' + k + '</div>';
 
     /* 레이더 + 영역표 */
@@ -136,8 +136,8 @@
           '<td><div class="rp-bar"><i style="width:' + Math.min(100, vc).toFixed(1) + '%"></i>' + (vp != null ? '<b style="left:' + Math.min(100, vp).toFixed(1) + '%"></b>' : '') + '</div></td></tr>';
       }).join('');
       h += '<div class="rp-grid"><div class="rp-card rp-radar"><h2 style="align-self:flex-start">영역별 역량 (업무 역량평가)</h2>' + radar(pre && post ? pre : null, cur) +
-        '<div class="rp-leg">' + (pre && post ? '<span><i style="background:#94a3b8"></i>교육 전(사전)</span>' : '') + '<span><i style="background:#3b6df0"></i>' + (post ? '재진단(사후)' : '사전') + '</span></div></div>' +
-        '<div class="rp-card"><h2>영역별 점수 <span class="sub">100점 만점 환산 · 막대의 세로선은 사전 점수</span></h2><div class="xt"><table><thead><tr><th>영역</th><th class="n">교육 전</th><th class="n">' + (post ? '재진단' : '현재') + '</th><th class="n">변화</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+        '<div class="rp-leg">' + (pre && post ? '<span><i style="background:#94a3b8"></i>1차</span>' : '') + '<span><i style="background:#3b6df0"></i>' + (post ? '2차' : '1차') + '</span></div></div>' +
+        '<div class="rp-card"><h2>영역별 점수 <span class="sub">100점 만점 환산 · 막대의 세로선은 1차 점수</span></h2><div class="xt"><table><thead><tr><th>영역</th><th class="n">교육 전</th><th class="n">' + (post ? '재진단' : '현재') + '</th><th class="n">변화</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       var ord = AREA_KEYS.slice().sort(function (x, y) { return cur.sc.area[y] - cur.sc.area[x]; }), best = ord[0], weak = ord[ord.length - 1];
       var st = [], wk = [];
       if (cur.sc.area[best] - cur.sc.area[weak] > 1e-9) {
@@ -146,7 +146,7 @@
       }
       if (pre && post && post.sc.area) {
         var gain = AREA_KEYS.slice().sort(function (x, y) { return (post.sc.area[y] - pre.sc.area[y]) - (post.sc.area[x] - pre.sc.area[x]); })[0];
-        if (post.sc.area[gain] - pre.sc.area[gain] > 0) st.push('사전보다 가장 많이 오른 영역은 ' + gain + '(' + AREA_SHORT[gain] + ')입니다.');
+        if (post.sc.area[gain] - pre.sc.area[gain] > 0) st.push('1차보다 가장 많이 오른 영역은 ' + gain + '(' + AREA_SHORT[gain] + ')입니다.');
       }
       if (s1 && s1.best && s1.weak) { st.push(s1.best.up); wk.push(s1.weak.down); }
       if (cur.sc.capped) wk.push('개인정보가 든 자료를 다룰 때 점검이 부족해 종합 레벨이 제한되었습니다.');
@@ -154,7 +154,7 @@
       h += '<div class="rp-two"><div class="rp-st"><b>강점</b>' + (st.length ? li(st) : '확인할 내용이 아직 없습니다.') + '</div><div class="rp-wk"><b>보완</b>' + (wk.length ? li(wk) : '확인할 내용이 아직 없습니다.') + '</div></div></div></div>';
     }
 
-    /* 업무 시간 변화(사후 증빙 E1) */
+    /* 업무 시간 변화(2차 증빙 E1) */
     var trows = [];
     if (p2 && p2.P) ['post1', 'post2'].forEach(function (ph) {
       var d2 = p2.P[ph]; if (!d2 || !d2.rec.ev || !d2.rec.ev.e1) return;
@@ -163,7 +163,7 @@
       var hb = b * w * wm / 60, ha = a * w * wm / 60, ch = (ha - hb) / hb * 100;
       trows.push('<tr><td>' + esc(e.task) + '</td><td class="n">' + f1(hb) + 'h</td><td class="n">' + f1(ha) + 'h</td><td class="n ' + (ch <= 0 ? 'up' : 'dn') + '">' + (ch > 0 ? '+' : '−') + Math.abs(Math.round(ch)) + '%</td><td>' + esc(METHOD[e.method] || '-') + '</td><td>' + (d2.evd && d2.evd.E1 ? '<span class="rp-badge ok">증빙 인정</span>' : '<span class="rp-badge">미인정</span>') + '</td></tr>');
     });
-    if (trows.length) h += '<div class="rp-card" style="margin-bottom:14px"><h2>내 업무 시간 변화 <span class="sub">월 환산 · 사후 증빙 기록 기준</span></h2><div class="xt"><table><thead><tr><th>업무</th><th class="n">적용 전</th><th class="n">적용 후</th><th class="n">변화</th><th>측정 방법</th><th></th></tr></thead><tbody>' + trows.join('') + '</tbody></table></div></div>';
+    if (trows.length) h += '<div class="rp-card" style="margin-bottom:14px"><h2>내 업무 시간 변화 <span class="sub">월 환산 · 2차 증빙 기록 기준</span></h2><div class="xt"><table><thead><tr><th>업무</th><th class="n">적용 전</th><th class="n">적용 후</th><th class="n">변화</th><th>측정 방법</th><th></th></tr></thead><tbody>' + trows.join('') + '</tbody></table></div></div>';
 
     /* 기본 진단 4개 축 + AI 활용도 */
     var sec = '';
@@ -173,7 +173,7 @@
       apa.map(function (r) { return '<tr><td>' + esc(r.label) + '</td><td>' + esc(r.level === 'REVIEW' ? '담당자 확인 중' : r.levelLabel) + '</td><td class="n"><b>' + f1(r.resultScore) + '</b></td><td class="n ' + (r.addedValue != null && r.addedValue >= 0 ? 'up' : 'dn') + '">' + (r.addedValue == null || isNaN(r.addedValue) ? '-' : sg(r.addedValue)) + '</td><td class="n">' + (r.methodCount != null ? r.methodCount + '/6 · ' + esc(r.methodGrade) : (r.methodGrade ? esc(r.methodGrade) : '-')) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
     if (sec) h += '<div class="rp-grid" style="grid-template-columns:' + (s1 && apa.length ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)') + '">' + sec + '</div>';
 
-    h += '<p class="rp-foot">· 점수는 각 평가의 4점·5점 만점을 100점으로 환산해 한눈에 보도록 한 값입니다. 평가 사이의 직접 비교용 점수가 아닙니다.<br>· 확정 레벨과 증빙 인정 여부는 업무 역량평가의 사후 기록 기준입니다. 일부 AI 활용도 결과는 담당자 확인 후 달라질 수 있습니다.</p>';
+    h += '<p class="rp-foot">· 점수는 각 평가의 4점·5점 만점을 100점으로 환산해 한눈에 보도록 한 값입니다. 평가 사이의 직접 비교용 점수가 아닙니다.<br>· 확정 레벨과 증빙 인정 여부는 업무 역량평가의 2차 기록 기준입니다. 일부 AI 활용도 결과는 담당자 확인 후 달라질 수 있습니다.</p>';
     return h;
   }
 
@@ -204,8 +204,8 @@
     var last = function (p) { return p.post2 || p.post1 || null; };
     var paired = people.filter(function (p) { return p.pre && last(p); });
     var h = '<article class="rp rp-corp"><div class="rp-top"><div><div class="sub" style="font-weight:700;letter-spacing:.3px">EDUWILL AX · 고객사 성과 리포트</div><h1>' + esc(o.title || 'EDUX 역량 진단 성과 리포트') + '</h1></div></div>' +
-      '<p class="rp-meta">' + esc(o.srcNote || '') + ' · 응시 ' + people.length + '명 · 사전·사후 모두 마친 ' + paired.length + '명 기준으로 집계했습니다.</p>';
-    if (paired.length < minN) return h + '<div class="rp-card rp-empty">사전·사후를 모두 마친 응시자가 ' + minN + '명 미만(현재 ' + paired.length + '명)이라 집계 값을 공개하지 않습니다.<br>개인이 식별되는 것을 막기 위한 기준입니다.</div></article>';
+      '<p class="rp-meta">' + esc(o.srcNote || '') + ' · 응시 ' + people.length + '명 · 1차·2차 모두 마친 ' + paired.length + '명 기준으로 집계했습니다.</p>';
+    if (paired.length < minN) return h + '<div class="rp-card rp-empty">1차·2차를 모두 마친 응시자가 ' + minN + '명 미만(현재 ' + paired.length + '명)이라 집계 값을 공개하지 않습니다.<br>개인이 식별되는 것을 막기 위한 기준입니다.</div></article>';
 
     var rows = paired.map(function (p) {
       var po = last(p), uid = p.pre.rec.uid || p.code, e1 = po.rec.ev && po.rec.ev.e1;
@@ -216,21 +216,21 @@
     var avgPre = rows.reduce(function (s, r) { return s + r.pre; }, 0) / n, avgPost = rows.reduce(function (s, r) { return s + r.post; }, 0) / n;
     var hrs = rows.reduce(function (s, r) { return s + r.hrs; }, 0), ev = rows.filter(function (r) { return r.hrs > 0; }).length;
     h += '<div class="rp-kpis">' +
-      kpi('목표 달성 인원', ach + '<small>/ ' + n + '명</small>', '', '사후 확정 Lv.' + target + ' 이상', '') +
-      kpi('평균 역량 점수', f1(avgPost), sg(avgPost - avgPre) + '점', '사전 ' + f1(avgPre) + ' → 사후 ' + f1(avgPost) + ' · 100점 환산', avgPost >= avgPre ? 'up' : 'dn') +
+      kpi('목표 달성 인원', ach + '<small>/ ' + n + '명</small>', '', '2차 확정 Lv.' + target + ' 이상', '') +
+      kpi('평균 역량 점수', f1(avgPost), sg(avgPost - avgPre) + '점', '1차 ' + f1(avgPre) + ' → 2차 ' + f1(avgPost) + ' · 100점 환산', avgPost >= avgPre ? 'up' : 'dn') +
       kpi('월 절감 시간 합계', f1(hrs) + '<small>시간</small>', '', '증빙 인정 ' + ev + '명 · 1인 평균 ' + f1(ev ? hrs / ev : 0) + '시간', '') +
       kpi('월 인건비 환산', (hrs * wage >= 1e8 ? (hrs * wage / 1e8).toFixed(2) + '억' : Math.round(hrs * wage / 1e4).toLocaleString('ko-KR') + '만') + '<small>원</small>', '', '시급 ' + wage.toLocaleString('ko-KR') + '원 기준(설정 가능)', '') + '</div>';
 
     /* 달성률 + 시점별 추이 */
-    var pts = [{ x: '사전', y: avgPre }];
+    var pts = [{ x: '1차', y: avgPre }];
     var p1 = people.filter(function (p) { return p.pre && p.post1; });
-    if (p1.length >= minN) pts.push({ x: '사후 1차', y: p1.reduce(function (s, p) { return s + p.post1.sc.overall / 4 * 100; }, 0) / p1.length });
+    if (p1.length >= minN) pts.push({ x: '2차', y: p1.reduce(function (s, p) { return s + p.post1.sc.overall / 4 * 100; }, 0) / p1.length });
     var p2 = people.filter(function (p) { return p.pre && p.post2; });
-    if (p2.length >= minN) pts.push({ x: '사후 2차', y: p2.reduce(function (s, p) { return s + p.post2.sc.overall / 4 * 100; }, 0) / p2.length });
-    if (pts.length === 1) pts.push({ x: '최신 사후', y: avgPost });
+    if (p2.length >= minN) pts.push({ x: '3차(이전 기록)', y: p2.reduce(function (s, p) { return s + p.post2.sc.overall / 4 * 100; }, 0) / p2.length });
+    if (pts.length === 1) pts.push({ x: '최신 2차', y: avgPost });
     h += '<div class="rp-grid rp-g2"><div class="rp-card rp-radar"><h2 style="align-self:flex-start">목표 달성률 <span class="sub">기준 Lv.' + target + ' 이상 · <select id="rcTarget" class="rp-sel" aria-label="목표 레벨"><option value="3"' + (target === 3 ? ' selected' : '') + '>Lv.3 이상</option><option value="4"' + (target === 4 ? ' selected' : '') + '>Lv.4</option></select></span></h2>' +
       '<div style="width:230px;max-width:100%">' + donut(ach / n, '달성') + '</div><div class="rp-leg"><span><i style="background:var(--acc)"></i>달성 ' + ach + '명</span><span><i style="background:var(--soft);border:1px solid var(--line)"></i>진행 중 ' + (n - ach) + '명</span></div></div>' +
-      '<div class="rp-card"><h2>평가 시점별 평균 점수 <span class="sub">100점 환산 · 같은 사람끼리 비교</span></h2>' + trend(pts) + '<p class="sub" style="margin:4px 0 0">※ 주 단위 추이는 아직 수집하지 않습니다. 사전·사후 시점별 평균을 보여 드립니다.</p></div></div>';
+      '<div class="rp-card"><h2>평가 시점별 평균 점수 <span class="sub">100점 환산 · 같은 사람끼리 비교</span></h2>' + trend(pts) + '<p class="sub" style="margin:4px 0 0">※ 주 단위 추이는 아직 수집하지 않습니다. 1차·2차 시점별 평균을 보여 드립니다.</p></div></div>';
 
     /* 활동(업무)별 시간 전후 */
     var act = {};
@@ -249,11 +249,11 @@
     var mask = o.mask !== false;
     var nm = function (r, i) { return mask ? '응시자 ' + String(i + 1).padStart(2, '0') : esc(r.name); };
     var sorted = rows.slice().sort(function (a, b) { return b.d - a.d; });
-    h += '<div class="rp-card"><h2>응시자별 현황 <span class="sub">변화가 큰 순 · ' + n + '명</span> <label class="rp-noprint" style="float:right;font-size:13.5px;font-weight:500"><input type="checkbox" id="rcMask"' + (mask ? ' checked' : '') + '> 이름 가리기</label></h2><div class="xt"><table><thead><tr><th>응시자</th><th>업무 분야</th><th class="n">사전</th><th class="n">사후</th><th class="n">변화</th><th class="n">월 절감</th><th class="n">확정 Lv</th><th></th></tr></thead><tbody>' +
+    h += '<div class="rp-card"><h2>응시자별 현황 <span class="sub">변화가 큰 순 · ' + n + '명</span> <label class="rp-noprint" style="float:right;font-size:13.5px;font-weight:500"><input type="checkbox" id="rcMask"' + (mask ? ' checked' : '') + '> 이름 가리기</label></h2><div class="xt"><table><thead><tr><th>응시자</th><th>업무 분야</th><th class="n">1차</th><th class="n">2차</th><th class="n">변화</th><th class="n">월 절감</th><th class="n">확정 Lv</th><th></th></tr></thead><tbody>' +
       sorted.map(function (r, i) {
         return '<tr><td><b>' + nm(r, i) + '</b></td><td>' + esc(DOMN(r.dom)) + '</td><td class="n">' + f1(r.pre) + '</td><td class="n"><b>' + f1(r.post) + '</b></td><td class="n ' + (r.d >= 0 ? 'up' : 'dn') + '">' + sg(r.d) + '</td><td class="n">' + (r.hrs ? f1(r.hrs) + 'h' : '-') + '</td><td class="n">Lv.' + r.conf + '</td><td>' + (r.ok ? '<span class="rp-badge ok">달성</span>' : '<span class="rp-badge">진행 중</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>' +
-      '<p class="rp-foot">· 달성 기준(사후 확정 Lv.' + target + ' 이상)은 임시 기준이며 위 선택 상자에서 바꿀 수 있습니다. 확정 레벨은 증빙 기록으로 상한이 정해집니다.<br>· 응시자 이름은 관리자 화면에서만 보입니다. 외부에 전달할 때는 ‘이름 가리기’를 켠 채로 인쇄하세요.<br>· 팀·직급 구분은 아직 수집하지 않아 업무 분야로 대신 표시했습니다.</p></article>';
+      '<p class="rp-foot">· 달성 기준(2차 확정 Lv.' + target + ' 이상)은 임시 기준이며 위 선택 상자에서 바꿀 수 있습니다. 확정 레벨은 증빙 기록으로 상한이 정해집니다.<br>· 응시자 이름은 관리자 화면에서만 보입니다. 외부에 전달할 때는 ‘이름 가리기’를 켠 채로 인쇄하세요.<br>· 팀·직급 구분은 아직 수집하지 않아 업무 분야로 대신 표시했습니다.</p></article>';
     return h;
   }
   function corpBind(root, rerender, o) {
@@ -316,7 +316,7 @@
       (rows.length ? rows.map(function (r) {
         var p2 = r.p2;
         return '<tr><td>' + esc(r.m.name) + '</td><td>' + esc(custName(r.m.customer)) + '</td><td>' + (r.s1 ? chip(true, 'Lv.' + r.s1.lv + ' · ' + f1(r.s1.pc) + '점') : chip(false, '미응시')) + '</td><td>' +
-          (p2 ? (p2.pre ? chip(true, '사전') : '') + (p2.P.post1 ? chip(true, '사후1') : '') + (p2.P.post2 ? chip(true, '사후2') : '') : chip(false, '미응시')) + '</td><td>' + (r.apa.length ? chip(true, r.apa.length + '회 · ' + (r.apa[r.apa.length - 1].levelLabel || '')) : chip(false, '미응시')) + '</td>' +
+          (p2 ? (p2.pre ? chip(true, '1차') : '') + (p2.P.post1 ? chip(true, '2차') : '') + (p2.P.post2 ? chip(true, '3차') : '') : chip(false, '미응시')) + '</td><td>' + (r.apa.length ? chip(true, r.apa.length + '회 · ' + (r.apa[r.apa.length - 1].levelLabel || '')) : chip(false, '미응시')) + '</td>' +
           '<td><button class="btn sm ghost" type="button" data-pid="' + esc(r.m.id) + '"' + (r.s1 || p2 || r.apa.length ? '' : ' disabled') + '>리포트 보기</button></td></tr>';
       }).join('') : '<tr><td colspan="6" class="muted">응시자가 없습니다.</td></tr>') + '</tbody></table></div>';
     $('apQ').oninput = function () { AP.q = this.value; var pos = this.selectionStart; apList(); var n = $('apQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };

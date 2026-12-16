@@ -94,5 +94,6 @@ AX2.CFG = {
   weeksPerMonth: 4               // 월 절감 시간 = (전−후) × 주당 횟수 × 4
 };
 
-AX2.PHASES = {pre:'사전 평가', post1:'사후 평가', post2:'사후 2차 평가'};
+AX2.PHASES = {pre:'1차 평가', post1:'2차 평가', post2:'2차 평가(이전 기록)'};
+AX2.CFG.gapDays = 7;           /* 1차→2차 응시 간격(일). 서버 값(P2_GAP_DAYS)이 있으면 그 값을 따릅니다 */
 

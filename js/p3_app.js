@@ -94,8 +94,8 @@
   }
   function srcBar() {
     var real = pairedReal();
-    return '<div class="srcbar noprint">' + custSel() + '<label for="adSrc">데이터 범위<select id="adSrc"><option value="real">실제 기록 (' + (AXAuth.remote ? '서버 전체' : '이 브라우저') + ', 사전·사후 완료 ' + real + '명)</option><option value="demo">가상 데모 30명</option><option value="both">실제 + 가상 데모</option></select></label>' +
-      '<p class="tiny">' + (AD.src === 'real' && real < AX2.CFG.minOrgN ? '실제 기록의 사전·사후 완료자가 ' + AX2.CFG.minOrgN + '명 미만이면 집계 값은 공개하지 않습니다(개인 식별 방지). 가상 데모로 화면을 확인해 보세요.' : '' + (AXAuth.remote ? '서버(구글 시트)에 저장된 전체 회원의 업무 역량평가 기록입니다.' : '업무 역량평가 기록은 각 응시자의 브라우저에 저장됩니다. 여러 PC의 기록을 합친 전사 집계는 서버 연동 후 가능합니다.') + '') + '</p></div>';
+    return '<div class="srcbar noprint">' + custSel() + '<label for="adSrc">데이터 범위<select id="adSrc"><option value="real">실제 기록 (' + (AXAuth.remote ? '서버 전체' : '이 브라우저') + ', 1차·2차 완료 ' + real + '명)</option><option value="demo">가상 데모 30명</option><option value="both">실제 + 가상 데모</option></select></label>' +
+      '<p class="tiny">' + (AD.src === 'real' && real < AX2.CFG.minOrgN ? '실제 기록의 1차·2차 완료자가 ' + AX2.CFG.minOrgN + '명 미만이면 집계 값은 공개하지 않습니다(개인 식별 방지). 가상 데모로 화면을 확인해 보세요.' : '' + (AXAuth.remote ? '서버(구글 시트)에 저장된 전체 회원의 업무 역량평가 기록입니다.' : '업무 역량평가 기록은 각 응시자의 브라우저에 저장됩니다. 여러 PC의 기록을 합친 전사 집계는 서버 연동 후 가능합니다.') + '') + '</p></div>';
   }
   function bindSrc(rerender) {
     var s = $('adSrc'); if (!s) return; s.value = AD.src;
@@ -149,12 +149,12 @@
   function renderDash() {
     var el = $('adDash'), gs = AX3.groupStats(records()), a = gs.all, doms = Object.keys(AX2.DOMAINS), ro = roiOf(gs);
     var h = srcBar();
-    if (hidden(a)) { el.innerHTML = h + '<div class="aistat">사전·사후를 모두 완료한 응시자가 ' + AX2.CFG.minOrgN + '명 미만이라 집계를 표시하지 않습니다(현재 ' + a.n + '명). 위에서 ‘가상 데모 30명’을 선택하면 화면 구성을 확인할 수 있습니다.</div>'; bindSrc(renderDash); return; }
-    var phaseKey = AD.phase, phaseLabel = { pre: '사전', postSel: '사후(작성 평가)', postConf: '사후(확정)' };
+    if (hidden(a)) { el.innerHTML = h + '<div class="aistat">1차·2차를 모두 완료한 응시자가 ' + AX2.CFG.minOrgN + '명 미만이라 집계를 표시하지 않습니다(현재 ' + a.n + '명). 위에서 ‘가상 데모 30명’을 선택하면 화면 구성을 확인할 수 있습니다.</div>'; bindSrc(renderDash); return; }
+    var phaseKey = AD.phase, phaseLabel = { pre: '1차', postSel: '2차(작성 평가)', postConf: '2차(확정)' };
     h += '<div class="kpis">' +
-      kpi('사전·사후 완료', a.n, '명', '전체 응시 ' + a.total + '명 · 사후 응시율 ' + pct(a.postRate)) +
+      kpi('1차·2차 완료', a.n, '명', '전체 응시 ' + a.total + '명 · 2차 응시율 ' + pct(a.postRate)) +
       kpi('평균 종합 점수 상승', '+' + f2(a.avgDelta), '점', f2(a.preAvg) + ' → ' + f2(a.postAvg) + ' (4점 만점)', true) +
-      kpi('Lv.3(실무 적용) 이상', pct(a.lv3.postConf), '', '사전 ' + pct(a.lv3.pre) + ' → 사후 확정 ' + pct(a.lv3.postConf) + ' (' + ((a.lv3.postConf - a.lv3.pre) >= 0 ? '+' : '') + Math.round((a.lv3.postConf - a.lv3.pre) * 100) + '%p)') +
+      kpi('Lv.3(실무 적용) 이상', pct(a.lv3.postConf), '', '1차 ' + pct(a.lv3.pre) + ' → 2차 확정 ' + pct(a.lv3.postConf) + ' (' + ((a.lv3.postConf - a.lv3.pre) >= 0 ? '+' : '') + Math.round((a.lv3.postConf - a.lv3.pre) * 100) + '%p)') +
       kpi('월간 절감 인건비(ROI)', AX3.fmtKRW(ro.roi.monthlyCost), '', '월 ' + Math.round(ro.roi.monthlyHours).toLocaleString('ko-KR') + '시간 · 연 ' + AX3.fmtKRW(ro.roi.annualCost)) + '</div>' +
 
       '<div class="band" style="padding:28px 0 0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="font-size:20px">도메인별 역량 레벨 분포 히트맵 <small class="muted" style="font-weight:400;font-size:14px">도메인 내 Lv별 인원 비율(%)</small></h2>' +
@@ -164,14 +164,14 @@
         var t = g.dist[phaseKey][j] / g.n; return { text: Math.round(t * 100) + '%', t: t };
       }) + '</div>' +
 
-      '<div class="grid2" style="align-items:start"><div><h2 style="font-size:20px">도메인 × 영역 평균 점수 <small class="muted" style="font-weight:400;font-size:14px">사후 · 1~4점</small></h2>' +
+      '<div class="grid2" style="align-items:start"><div><h2 style="font-size:20px">도메인 × 영역 평균 점수 <small class="muted" style="font-weight:400;font-size:14px">2차 · 1~4점</small></h2>' +
       heat(doms.map(domName), ['A 활용 태도·리스크', 'B 프롬프트·워크플로', 'C 현업 적용·성과'], function (i, j) { var g = gs.byDom[doms[i]]; if (hidden(g)) return { text: '표본 부족', t: null }; var v = g.area['ABC'[j]].post; return { text: f2(v), t: (v - 1) / 3 }; }) + '</div>' +
-      '<div><h2 style="font-size:20px">Lv.3 이상 비율 변화 <small class="muted" style="font-weight:400;font-size:14px">사전 → 사후(확정)</small></h2>' +
-      pairBars([{ name: '전체', a: a.lv3.pre, b: a.lv3.postConf }].concat(doms.filter(function (k) { return !hidden(gs.byDom[k]); }).map(function (k) { return { name: domName(k), a: gs.byDom[k].lv3.pre, b: gs.byDom[k].lv3.postConf }; })), '사전', '사후(확정)', 1, pct) + '</div></div>' +
+      '<div><h2 style="font-size:20px">Lv.3 이상 비율 변화 <small class="muted" style="font-weight:400;font-size:14px">1차 → 2차(확정)</small></h2>' +
+      pairBars([{ name: '전체', a: a.lv3.pre, b: a.lv3.postConf }].concat(doms.filter(function (k) { return !hidden(gs.byDom[k]); }).map(function (k) { return { name: domName(k), a: gs.byDom[k].lv3.pre, b: gs.byDom[k].lv3.postConf }; })), '1차', '2차(확정)', 1, pct) + '</div></div>' +
 
       '<div class="grid2" style="align-items:start"><div><h2 style="font-size:20px">3대 영역 평균 점수 <small class="muted" style="font-weight:400;font-size:14px">전체 · 1~4점</small></h2>' +
-      pairBars(['A', 'B', 'C'].map(function (k) { return { name: k + ' ' + AX2.AREAS[k], a: a.area[k].pre, b: a.area[k].post }; }), '사전', '사후', 4, f2) + '</div>' +
-      '<div><h2 style="font-size:20px">사후 증빙·정착 지표</h2><div class="xt"><table class="xtbl"><tbody>' +
+      pairBars(['A', 'B', 'C'].map(function (k) { return { name: k + ' ' + AX2.AREAS[k], a: a.area[k].pre, b: a.area[k].post }; }), '1차', '2차', 4, f2) + '</div>' +
+      '<div><h2 style="font-size:20px">2차 증빙·정착 지표</h2><div class="xt"><table class="xtbl"><tbody>' +
       [['성장 판정(▲) 비율', pct(a.growth)], ['확인 필요(▼) 비율', pct(a.down)], ['취약 영역 개선 비율', pct(a.weakImproved)], ['증빙 2개 이상 인정', pct(a.evRate)], ['E1(절감 시간) 인정', pct(a.saving.withE1)], ['확정 레벨이 한 단계 이상 낮게 보정', pct(a.gapRate)], ['정착률(1·2차 모두 Lv.3 이상)', a.settle == null ? '2차 응시자 없음' : pct(a.settle) + ' (' + a.settleN + '명)']].map(function (x) { return '<tr><td>' + x[0] + '</td><td class="c"><b>' + x[1] + '</b></td></tr>'; }).join('') + '</tbody></table></div></div></div>';
     el.innerHTML = h; bindSrc(renderDash);
     el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { AD.phase = b.getAttribute('data-ph'); renderDash(); }; });
@@ -181,13 +181,13 @@
   function renderRoi() {
     var el = $('adRoi'), gs = AX3.groupStats(records()), a = gs.all, ro = roiOf(gs), s = ro.s, r = ro.roi;
     var h = srcBar() + '<h2 style="font-size:20px">업무 시간 단축 · ROI 자동 계산기 <small class="muted" style="font-weight:400;font-size:14px">인원 × 1인 월 평균 절감 시간 × 평균 시급</small></h2>';
-    if (hidden(a)) h += '<div class="aistat" style="margin-top:12px">절감 시간을 계산할 사전·사후 완료자가 ' + AX2.CFG.minOrgN + '명 미만입니다(현재 ' + a.n + '명). ‘가상 데모 30명’을 선택하면 계산 방식을 확인할 수 있습니다.</div>';
+    if (hidden(a)) h += '<div class="aistat" style="margin-top:12px">절감 시간을 계산할 1차·2차 완료자가 ' + AX2.CFG.minOrgN + '명 미만입니다(현재 ' + a.n + '명). ‘가상 데모 30명’을 선택하면 계산 방식을 확인할 수 있습니다.</div>';
     var cum = Array.from({ length: 12 }, function (_, i) { return Math.round(r.monthlyCost * (i + 1) / 10000); }), mx = Math.max.apply(null, cum.concat([1]));
     h += '<div class="grid2" style="align-items:start"><form class="form" onsubmit="return false" style="margin-top:0">' +
-      '<label for="rHead">대상 인원(명)<input id="rHead" type="number" min="1" value="' + (s.headcountOverride != null ? s.headcountOverride : a.n) + '"><small>기본값: 사전·사후 완료 ' + a.n + '명 (전사 확산 시 인원으로 조정)</small></label>' +
+      '<label for="rHead">대상 인원(명)<input id="rHead" type="number" min="1" value="' + (s.headcountOverride != null ? s.headcountOverride : a.n) + '"><small>기본값: 1차·2차 완료 ' + a.n + '명 (전사 확산 시 인원으로 조정)</small></label>' +
       '<label for="rWage">평균 시급(원)<input id="rWage" type="number" min="0" step="1000" value="' + s.hourlyWage + '"></label>' +
       '<label for="rCost">교육 투자비(원, 선택)<input id="rCost" type="number" min="0" step="1000000" value="' + s.trainingCost + '"><small>입력하면 연간 투자수익률(%)을 함께 표시합니다.</small></label>' +
-      '<div class="note">1인 월 평균 절감 시간 <b>' + f1(r.perPerson) + '시간</b> (사후 현업 적용 기록 중 <b>인정된 E1</b>만 집계 · 보수적)</div></form>' +
+      '<div class="note">1인 월 평균 절감 시간 <b>' + f1(r.perPerson) + '시간</b> (2차 현업 적용 기록 중 <b>인정된 E1</b>만 집계 · 보수적)</div></form>' +
       '<div><div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
       kpi('월간 절감 시간', Math.round(r.monthlyHours).toLocaleString('ko-KR'), '시간', r.headcount + '명 × ' + f1(r.perPerson) + '시간') +
       kpi('연간 절감 시간', Math.round(r.annualHours).toLocaleString('ko-KR'), '시간', '월간 × 12') +
@@ -228,19 +228,19 @@
     var el = $('adReport'), gs = AX3.groupStats(records()), a = gs.all, ro = roiOf(gs), r = ro.roi, doms = Object.keys(AX2.DOMAINS);
     var approved = assetsAll(AD.src !== 'real').filter(function (x) { return x.status === 'approved'; }).length;
     var h = srcBar() + '<div class="noprint actions" style="margin-bottom:14px"><button class="btn sm" type="button" id="rpPrint">인쇄 / PDF로 저장</button><span class="tiny" style="align-self:center">인쇄 대상을 ‘PDF로 저장’으로 선택하면 파일로 저장됩니다.</span></div>';
-    if (hidden(a)) { el.innerHTML = h + '<div class="aistat">보고서를 만들 사전·사후 완료자가 ' + AX2.CFG.minOrgN + '명 미만입니다(현재 ' + a.n + '명). ‘가상 데모 30명’을 선택하면 보고서 구성을 확인할 수 있습니다.</div>'; bindSrc(renderReport); return; }
+    if (hidden(a)) { el.innerHTML = h + '<div class="aistat">보고서를 만들 1차·2차 완료자가 ' + AX2.CFG.minOrgN + '명 미만입니다(현재 ' + a.n + '명). ‘가상 데모 30명’을 선택하면 보고서 구성을 확인할 수 있습니다.</div>'; bindSrc(renderReport); return; }
     var d = new Date();
     h += '<article class="rpt"><header><div class="eyebrow">EDUWILL AX · 기업교육 성과보고</div><h1>' + (custLabel() ? esc(custLabel()) + ' ' : '') + 'AX 역량 진단 및 성과관리 결과보고서</h1><p class="note">작성일 ' + d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0') + ' · 대상 ' + a.n + '명 (' + doms.filter(function (k) { return gs.byDom[k].total; }).length + '개 도메인) · ' + (AD.src === 'real' ? '실제 기록' : AD.src === 'demo' ? '가상 데모 데이터' : '실제 기록 + 가상 데모 데이터') + '</p></header>' +
       '<h2>1. 핵심 성과 요약</h2><ul class="rl"><li>▪ 평균 종합 점수 ' + f2(a.preAvg) + ' → ' + f2(a.postAvg) + ' (+' + f2(a.avgDelta) + '점, 4점 만점)</li>' +
-      '<li>▪ Lv.3(실무 적용) 이상 비율 ' + pct(a.lv3.pre) + ' → ' + pct(a.lv3.postConf) + ' (사후 확정 레벨 기준, ' + (a.lv3.postConf - a.lv3.pre >= 0 ? '+' : '') + Math.round((a.lv3.postConf - a.lv3.pre) * 100) + '%p)</li>' +
+      '<li>▪ Lv.3(실무 적용) 이상 비율 ' + pct(a.lv3.pre) + ' → ' + pct(a.lv3.postConf) + ' (2차 확정 레벨 기준, ' + (a.lv3.postConf - a.lv3.pre >= 0 ? '+' : '') + Math.round((a.lv3.postConf - a.lv3.pre) * 100) + '%p)</li>' +
       '<li>▪ 1인 월 평균 ' + f1(a.saving.mean) + '시간 절감 (인정된 현업 적용 기록 기준)</li></ul>' +
       '<h2>2. 업무 시간 단축 및 ROI</h2><div class="xt"><table class="xtbl"><tbody>' + [
         ['산출식', r.headcount + '명 × ' + f1(r.perPerson) + '시간/월 × ' + ro.s.hourlyWage.toLocaleString('ko-KR') + '원/시간'], ['월간 절감 시간', Math.round(r.monthlyHours).toLocaleString('ko-KR') + '시간'], ['연간 절감 시간', Math.round(r.annualHours).toLocaleString('ko-KR') + '시간'],
         ['월간 인건비 환산', AX3.fmtKRW(r.monthlyCost) + ' (' + Math.round(r.monthlyCost).toLocaleString('ko-KR') + '원)'], ['연간 인건비 환산', AX3.fmtKRW(r.annualCost) + ' (' + Math.round(r.annualCost).toLocaleString('ko-KR') + '원)']]
         .concat(r.roiPct !== null ? [['연간 투자수익률', Math.round(r.roiPct) + '% (투자비 ' + AX3.fmtKRW(ro.s.trainingCost) + ' 기준)']] : []).map(function (x) { return '<tr><th style="width:170px;text-align:left">' + x[0] + '</th><td><b>' + x[1] + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
-      '<h2>3. 도메인별 사전·사후 비교</h2><div class="xt"><table class="xtbl"><thead><tr><th>도메인</th><th>인원</th><th>사전 평균</th><th>사후 평균</th><th>상승폭</th><th>Lv.3+ 사전</th><th>Lv.3+ 사후(확정)</th></tr></thead><tbody>' +
+      '<h2>3. 도메인별 1차·2차 비교</h2><div class="xt"><table class="xtbl"><thead><tr><th>도메인</th><th>인원</th><th>1차 평균</th><th>2차 평균</th><th>상승폭</th><th>Lv.3+ 1차</th><th>Lv.3+ 2차(확정)</th></tr></thead><tbody>' +
       doms.map(function (k) { var g = gs.byDom[k]; return hidden(g) ? '<tr><td>' + esc(domName(k)) + '</td><td class="c">' + g.n + '</td><td class="c" colspan="5">표본 ' + AX2.CFG.minOrgN + '명 미만 — 비공개</td></tr>' : '<tr><td>' + esc(domName(k)) + '</td><td class="c">' + g.n + '</td><td class="c">' + f2(g.preAvg) + '</td><td class="c"><b>' + f2(g.postAvg) + '</b></td><td class="c">' + (g.avgDelta >= 0 ? '+' : '') + f2(g.avgDelta) + '</td><td class="c">' + pct(g.lv3.pre) + '</td><td class="c"><b>' + pct(g.lv3.postConf) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
-      '<h2>4. 영역별 평균 (사전 vs 사후)</h2>' + pairBars(['A', 'B', 'C'].map(function (k) { return { name: k + ' ' + AX2.AREAS[k], a: a.area[k].pre, b: a.area[k].post }; }), '사전', '사후', 4, f2) +
+      '<h2>4. 영역별 평균 (1차 vs 2차)</h2>' + pairBars(['A', 'B', 'C'].map(function (k) { return { name: k + ' ' + AX2.AREAS[k], a: a.area[k].pre, b: a.area[k].post }; }), '1차', '2차', 4, f2) +
       '<p style="text-align:right;margin-top:24px"><b>끝.</b></p></article>';
     el.innerHTML = h; bindSrc(renderReport);
     $('rpPrint').onclick = function () { try { window.print(); } catch (e) { E.toast('인쇄를 사용할 수 없습니다'); } };

@@ -8,7 +8,7 @@
   var E = null, $root = null;
   var K_REC = 'ax4-p2-records', K_DRAFT = 'ax4-p2-draft:';
   var AIX = { on: false, sample: null, use: true };
-  var S = { view: 'setup', p: { code: '', org: '', job: '', domain: 'plan', phase: 'pre' }, txt: {}, pick: { key: '', custom: '' }, ev: { e1: {}, e2: {}, e3: {}, e4: {} }, idx: 0, res: null };
+  var S = { view: 'setup', p: { code: '', org: '', job: '', domain: 'plan', phase: 'pre', set: '' }, txt: {}, pick: { key: '', custom: '' }, ev: { e1: {}, e2: {}, e3: {}, e4: {} }, idx: 0, res: null };
   var MEM = {};
 
   /* ---------- 유틸 ---------- */
@@ -27,14 +27,21 @@
   function myRecs() { var u = uid(); return allRecs().filter(function (r) { return (r.uid || r.code) === u; }); }
   /* 서버 채점 모드(SEC): 웹용 파일에는 문제 은행·정답이 없어, 문항은 서버에서 받고 채점도 서버가 합니다. */
   var SEC = typeof AX2.buildItems !== 'function';
-  function items() { return SEC ? (S.items || []) : AX2.buildItems(S.p.domain, S.pick, uid()); }          /* 계정 ID로 문제 은행에서 고정 추첨 */
+  function items() { return SEC ? (S.items || []) : AX2.buildItems(S.p.domain, S.pick, uid(), S.p.set); }     /* 문제은행 세트(A·B·C) 중 응시 때 배정된 세트 */
   var loadSeq = 0, pkT = null;
+  /* 로컬(서버 없음) 모드에서 세트 배정: 1차는 무작위, 2차는 1차와 다른 세트 */
+  function pickSetLocal(phase) {
+    var ids = AX2.SET_IDS || ['A'], used = '';
+    myRecs().forEach(function (r) { if (r.phase === 'pre') used = r.set || 'A'; });
+    var pool = ids.filter(function (x) { return phase !== 'post1' || x !== used; });
+    return pool[Math.floor(Math.random() * pool.length)] || 'A';
+  }
   async function loadItems() {
-    if (!SEC) return true;
+    if (!SEC) { if (!S.p.set) S.p.set = pickSetLocal(S.p.phase); return true; }
     var my = ++loadSeq, r;
-    try { r = await AXAuth.p2Items(S.p.domain, S.pick); } catch (e) { r = null; }
+    try { r = await AXAuth.p2Items(S.p.domain, S.pick, S.p.phase, S.p.set); } catch (e) { r = null; }
     if (!r || !r.ok) { E.toast((r && r.error) || '문항을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return false; }
-    if (my === loadSeq) S.items = r.items;      /* 더 최근 요청이 있으면 이전 응답은 버림 */
+    if (my === loadSeq) { S.items = r.items; S.p.set = r.set || S.p.set; }      /* 더 최근 요청이 있으면 이전 응답은 버림 */
     return true;
   }
   function lvChip(lv) { return '<span class="lvc l' + lv + '">Lv.' + lv + '</span>'; }
@@ -88,7 +95,7 @@
     var lab = { A: [cx, 22], B: [cx + R + 18, cy + R * 0.5 + 22], C: [cx - R - 18, cy + R * 0.5 + 22] };
     var t = ['A', 'B', 'C'].map(function (k) { return '<text x="' + lab[k][0] + '" y="' + lab[k][1] + '" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--ink)">영역 ' + k + '</text>'; }).join('');
     var body = (pre ? poly(pre, 'rgba(120,130,140,.15)', 'var(--sub)', true) : '') + poly(post, 'rgba(255,216,74,.55)', 'var(--ink)', false);
-    var leg = '<text x="10" y="268" font-size="11" style="fill:var(--sub)">' + (pre ? '┅ 사전  ' : '') + '━ ' + (pre ? '사후' : '현재') + '  (바깥쪽 = 4.0)</text>';
+    var leg = '<text x="10" y="268" font-size="11" style="fill:var(--sub)">' + (pre ? '┅ 1차  ' : '') + '━ ' + (pre ? '2차' : '현재') + '  (바깥쪽 = 4.0)</text>';
     return '<svg viewBox="0 0 300 275" role="img" aria-label="영역별 레이더 차트" style="width:100%;max-width:340px;display:block;margin:0 auto">' + g + body + t + leg + '</svg>';
   }
 
@@ -98,35 +105,59 @@
     var o = g('p2org'), j = g('p2job'), ph = g('p2phase'), d = g('p2domain');
     if (o != null) S.p.org = o; if (j != null) S.p.job = j; if (ph) S.p.phase = ph; if (d) S.p.domain = d;
   }
-  /* 응시 차수 자동 판정: 처음=사전, 다음=사후(재응시는 사후 덮어쓰기) */
-  function nextPhase(recs) { return 'pre'; }   /* 사전·사후 구분 없이 1회 평가(기존 사후 기록은 보존·조회만 가능) */
+  /* 응시 차수: 1차(pre) → 간격(기본 7일) 뒤 2차(post1). 둘 다 마치면 결과만 봅니다. 문항은 응시할 때마다 문제은행에서 무작위 세트로 출제됩니다. */
+  function nextPhase(recs) {
+    var has = {}; (recs || []).forEach(function (r) { has[r.phase] = true; });
+    return !has.pre ? 'pre' : !has.post1 ? 'post1' : null;
+  }
+  function gapDays() { return AX2.CFG.gapDays == null ? 7 : AX2.CFG.gapDays; }
+  function dueAt(recs) {   /* 2차 응시 가능 시각 = 1차 저장 시각 + 간격(해당 없으면 0) */
+    var pre = (recs || []).filter(function (r) { return r.phase === 'pre'; })[0];
+    if (!pre || (recs || []).some(function (r) { return r.phase === 'post1'; })) return 0;
+    var at = Number(pre.savedAt || pre.ts) || 0; return at ? at + gapDays() * 86400000 : 0;
+  }
+  function fmtDay(t) { var d = new Date(t), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '.' + z(d.getMonth() + 1) + '.' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function renderSetup() {
     var mine = myRecs(), d = load(draftKey(), null);
     if (d && (!d.p || d.p.code !== uid())) d = null;
+    var ph0 = nextPhase(mine), due0 = ph0 === 'post1' ? dueAt(mine) : 0, locked = due0 > Date.now();
     var h = '<h1>업무 역량평가</h1>' +
-      '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>';
+      '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>' +
+      '<p class="lead">평가는 <b>1차와 2차, 두 번</b> 응시합니다. 응시할 때마다 문제은행에서 문항이 무작위로 나오고, 2차에는 1차와 다른 문항이 나옵니다. 두 번의 점수를 비교해 <b>점수 변화</b>를 결과로 알려 드립니다.</p>';
     if (d) {
       var n = Object.keys(d.txt || {}).filter(function (k) { return (d.txt[k] || '').trim(); }).length;
       h += '<div class="okmsg">진행 중인 평가가 있습니다(' + esc(AX2.PHASES[d.p.phase]) + ', ' + n + '/8문항 작성). <div class="actions" style="margin-top:10px"><button class="btn sm" id="p2resume" type="button">이어서 진행</button><button class="btn sm ghost" id="p2drop" type="button">삭제</button></div></div>';
     }
-    h += '<form class="form" id="p2form" autocomplete="off" onsubmit="return false">' +
-      '<div id="p2which" class="okmsg" style="margin:0 0 14px"></div><div class="row">' +
-      '<label for="p2domain">내 업무 도메인 <small>필수</small><select id="p2domain">' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (S.p.domain === k ? ' selected' : '') + '>' + AX2.DOMAINS[k].name + '</option>'; }).join('') + '</select><small id="p2dnote">현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.</small></label></div>' +
-      '<div class="row"><label for="p2org">소속 <small>선택</small><input id="p2org" maxlength="30" placeholder="예: 가상기획팀" value="' + esc(S.p.org) + '"></label>' +
-      '<label for="p2job">직무 <small>선택</small><input id="p2job" maxlength="30" placeholder="예: 기획·영업·행정 등" value="' + esc(S.p.job) + '"></label></div>' +
-      (AIX.sample ? '<label class="chk" for="p2ai"><input id="p2ai" type="checkbox"' + (AIX.use ? ' checked' : '') + '>AI 채점 함께 사용 (제출 시 작성한 답안이 Claude로 전송되어 기준표로 채점되며, 규칙 채점과 평균합니다. 실명·연락처·고객사명·기밀은 쓰지 마세요.)</label>' : '') +
-      '<div id="p2mine"></div><div class="err" id="p2err" hidden></div>' +
-      '<div class="actions"><button class="btn" id="p2start" type="button">진단 시작</button><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div></form>' +
-      '<div class="box" style="margin-top:20px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
-            '<li><b>레벨 기준:</b> ' + [1, 2, 3, 4].map(function (k) { return 'Lv.' + k + ' ' + esc(AX2.LV[k].name) + '(' + esc(AX2.LV[k].desc) + ')'; }).join(' / ') + '</li>' +
+    if (ph0) {
+      h += '<form class="form" id="p2form" autocomplete="off" onsubmit="return false">' +
+        '<div id="p2which" class="okmsg" style="margin:0 0 14px"></div><div class="row">' +
+        '<label for="p2domain">내 업무 도메인 <small>필수</small><select id="p2domain">' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (S.p.domain === k ? ' selected' : '') + '>' + AX2.DOMAINS[k].name + '</option>'; }).join('') + '</select><small id="p2dnote">현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.</small></label></div>' +
+        '<div class="row"><label for="p2org">소속 <small>선택</small><input id="p2org" maxlength="30" placeholder="예: 가상기획팀" value="' + esc(S.p.org) + '"></label>' +
+        '<label for="p2job">직무 <small>선택</small><input id="p2job" maxlength="30" placeholder="예: 기획·영업·행정 등" value="' + esc(S.p.job) + '"></label></div>' +
+        (AIX.sample ? '<label class="chk" for="p2ai"><input id="p2ai" type="checkbox"' + (AIX.use ? ' checked' : '') + '>AI 채점 함께 사용 (제출 시 작성한 답안이 Claude로 전송되어 기준표로 채점되며, 규칙 채점과 평균합니다. 실명·연락처·고객사명·기밀은 쓰지 마세요.)</label>' : '') +
+        '<div id="p2mine"></div><div class="err" id="p2err" hidden></div>' +
+        '<div class="actions"><button class="btn" id="p2start" type="button"' + (locked ? ' disabled' : '') + '>' + (ph0 === 'pre' ? '1차 평가 시작' : '2차 평가 시작') + '</button><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div></form>';
+    } else {
+      h += '<div class="okmsg">1차·2차 평가를 모두 마쳤습니다. 아래에서 결과와 점수 변화를 확인하세요.</div><div id="p2mine" style="margin-top:12px"></div><div class="actions"><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div>';
+    }
+    h += '<div class="box" style="margin-top:20px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
+      '<li><b>레벨 기준:</b> ' + [1, 2, 3, 4].map(function (k) { return 'Lv.' + k + ' ' + esc(AX2.LV[k].name) + '(' + esc(AX2.LV[k].desc) + ')'; }).join(' / ') + '</li>' +
+      '<li><b>응시 간격:</b> 1차를 마친 뒤 ' + gapDays() + '일이 지나야 2차에 응시할 수 있습니다.</li>' +
       '<li><b>복사·붙여넣기 제한:</b> 공정한 평가를 위해 답안 작성 칸과 문제 자료에서는 복사·붙여넣기가 막혀 있습니다. 직접 입력해 주세요.</li></ul></div>';
     $root.innerHTML = h;
     function upd() {
-      var ph = nextPhase(mine), dom = $('p2domain'), dn = $('p2dnote');
-      var pre = mine.filter(function (r) { return r.phase === 'pre'; })[0], wh = $('p2which');
-      wh.innerHTML = '이번 응시 결과가 내 <b>업무 역량평가</b> 기록으로 저장됩니다.' + (pre ? ' (이미 기록이 있어 새로 응시하면 덮어씁니다.)' : '');
-      if (pre && ph !== 'pre' && AX2.DOMAINS[pre.domain]) { dom.value = pre.domain; dom.disabled = true; dn.textContent = '사전 진단과 같은 도메인(' + AX2.DOMAINS[pre.domain].name + ')으로 진행됩니다.'; }
-      else { dom.disabled = false; dn.textContent = '현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.'; }
+      var ph = nextPhase(mine), dom = $('p2domain'), dn = $('p2dnote'), wh = $('p2which');
+      var pre = mine.filter(function (r) { return r.phase === 'pre'; })[0];
+      if (wh) {
+        wh.className = locked ? 'alert' : 'okmsg';
+        wh.innerHTML = ph === 'pre' ? '이번 응시는 <b>1차 평가</b>로 저장됩니다. 응시한 뒤 ' + gapDays() + '일이 지나면 2차 평가에 응시할 수 있습니다.'
+          : locked ? '1차 평가를 마쳤습니다. <b>2차 평가는 ' + fmtDay(due0) + ' 이후</b>에 응시할 수 있습니다.'
+          : '1차 평가를 마쳤습니다. 지금 <b>2차 평가</b>에 응시할 수 있습니다. 1차와 다른 문항이 나옵니다.';
+      }
+      if (dom) {
+        if (pre && ph !== 'pre' && AX2.DOMAINS[pre.domain]) { dom.value = pre.domain; dom.disabled = true; dn.textContent = '1차 평가와 같은 도메인(' + AX2.DOMAINS[pre.domain].name + ')으로 진행됩니다.'; }
+        else { dom.disabled = false; dn.textContent = '현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.'; }
+      }
       $('p2mine').innerHTML = mine.length ? '<div class="note">내 기록: ' + mine.map(function (r) { return '<button class="btn sm ghost" type="button" data-view="' + esc(r.phase) + '" style="margin:2px 4px 2px 0">' + esc(AX2.PHASES[r.phase]) + ' 결과 보기</button>'; }).join('') + '</div>' : '';
     }
     upd();
@@ -134,19 +165,22 @@
     $('p2home').onclick = function () { E.home(); };
     var rs = $('p2resume');
     if (rs) {
-      rs.onclick = async function () { S.p = d.p; S.txt = d.txt || {}; S.pick = d.pick || { key: '', custom: '' }; S.ev = d.ev || { e1: {}, e2: {}, e3: {}, e4: {} }; S.idx = Math.min(d.idx || 0, 7); if (!(await loadItems())) return; go('quiz'); };
+      rs.onclick = async function () { S.p = d.p; S.txt = d.txt || {}; S.pick = d.pick || { key: '', custom: '' }; S.ev = d.ev || { e1: {}, e2: {}, e3: {}, e4: {} }; S.idx = Math.min(d.idx || 0, 7); if (!(await loadItems())) return; saveDraft(); go('quiz'); };
       $('p2drop').onclick = function () { del(draftKey()); renderSetup(); };
     }
-    $('p2start').onclick = async function () {
+    var st = $('p2start');
+    if (st) st.onclick = async function () {
       var all = myRecs(), ph = nextPhase(all), err = $('p2err'); err.hidden = true;
-      var ex = all.filter(function (r) { return r.phase === ph; })[0];
-      if (ex && !(await ask('내 ' + (ph === 'pre' ? '업무 역량평가' : AX2.PHASES[ph]) + ' 기록이 이미 있습니다. 새로 진행하면 기존 기록을 덮어씁니다. 계속할까요?'))) return;
+      if (!ph) return;
+      var du = ph === 'post1' ? dueAt(all) : 0;
+      if (du > Date.now()) { err.textContent = '2차 평가는 ' + fmtDay(du) + ' 이후에 응시할 수 있습니다.'; err.hidden = false; return; }
       var pre = all.filter(function (r) { return r.phase === 'pre'; })[0];
-      if (ph !== 'pre' && !pre && !(await ask('이 계정의 사전 기록이 이 브라우저에 없습니다. 계속하면 사후 결과만 나오고 변화 비교는 표시되지 않습니다. 계속할까요?'))) return;
       var au = $('p2ai'); if (au) AIX.use = au.checked;
       var dom = (ph !== 'pre' && pre && AX2.DOMAINS[pre.domain]) ? pre.domain : $('p2domain').value;
-      S.p = { code: uid(), org: $('p2org').value.trim(), job: $('p2job').value.trim(), domain: dom, phase: ph };
-      S.txt = {}; S.pick = { key: '', custom: '' }; S.ev = { e1: {}, e2: {}, e3: {}, e4: {} }; S.idx = 0; saveDraft(); if (!(await loadItems())) return; go('quiz');
+      S.p = { code: uid(), org: $('p2org').value.trim(), job: $('p2job').value.trim(), domain: dom, phase: ph, set: '' };
+      S.txt = {}; S.pick = { key: '', custom: '' }; S.ev = { e1: {}, e2: {}, e3: {}, e4: {} }; S.idx = 0;
+      if (!(await loadItems())) return;   /* 서버가 이번 응시의 문제 세트를 정해 줍니다(실패하면 시작하지 않음) */
+      saveDraft(); go('quiz');
     };
   }
 
@@ -357,7 +391,7 @@
     var list = items(), ans = {}, flags = { leak: false }, rules = {}, rev = null;
     if (SEC) {   /* 서버가 채점해 수준·판정 근거를 돌려줍니다 */
       $root.innerHTML = '<div class="aistat"><span class="spin"></span>서버에서 채점하고 있습니다…</div>';
-      var gr; try { gr = await AXAuth.p2Grade(S.p.domain, S.pick, S.txt); } catch (e) { gr = null; }
+      var gr; try { gr = await AXAuth.p2Grade(S.p.domain, S.pick, S.txt, S.p.phase, S.p.set); } catch (e) { gr = null; }
       if (!gr || !gr.ok) {
         $root.innerHTML = '<div class="alert">' + esc((gr && gr.error) || '채점하지 못했습니다. 잠시 후 다시 시도해 주세요.') + '</div><div class="actions"><button class="btn" id="p2retry" type="button">다시 시도</button><button class="btn ghost" id="p2fix" type="button">답안으로 돌아가기</button></div>';
         $('p2retry').onclick = finish; $('p2fix').onclick = function () { go('quiz'); };
@@ -374,7 +408,7 @@
         Object.keys(r.res).forEach(function (id) { var a = r.res[id]; ai.items[id] = { level: a.level, hits: a.hits, evid: a.evid, fb: a.fb, rule: rules[id].level }; ans[id] = Math.round((rules[id].level + a.level) / 2); });
       } catch (e) { ai = { used: false, items: {}, failed: list.map(function (x) { return x.id; }), stopped: true }; }
     }
-    var rec = { code: uid(), uid: uid(), org: S.p.org, job: S.p.job, domain: S.p.domain, phase: S.p.phase, ts: Date.now(), txt: S.txt, pick: S.pick, ans: ans, flags: flags, ai: ai, rev: rev, ev: S.p.phase === 'pre' ? null : S.ev };
+    var rec = { code: uid(), uid: uid(), org: S.p.org, job: S.p.job, domain: S.p.domain, phase: S.p.phase, set: S.p.set || 'A', ts: Date.now(), txt: S.txt, pick: S.pick, ans: ans, flags: flags, ai: ai, rev: rev, ev: S.p.phase === 'pre' ? null : S.ev };
     var rest = allRecs().filter(function (r) { return !((r.uid || r.code) === rec.uid && r.phase === rec.phase); });
     rest.push(rec); save(K_REC, rest); del(draftKey());
     if (window.EDUXSYNC) EDUXSYNC.pushP2(rec);
@@ -396,11 +430,11 @@
       list = AX2.ITEMS.concat(AX2.LEGACY_ITEMS || []).filter(function (m) { return rv[m.id]; }).map(function (m) { var r = rv[m.id]; return { id: m.id, title: r.title, type: r.type, tier: r.tier, pickTask: r.pickTask, req: r.req, ex: r.ex }; });
       list.forEach(function (it) { var r = rv[it.id]; graded[it.id] = { hits: r.hits, hitCount: r.hitCount, leak: r.leak, short: r.short, cap: r.cap, mine: r.mine }; });
     } else {
-      list = ((rec.ans || {}).D1 != null ? AX2.buildItems : (AX2.buildItemsLegacy || AX2.buildItems))(rec.domain, rec.pick || { key: '', custom: '' }, rec.code);
+      list = ((rec.ans || {}).D1 != null ? AX2.buildItems : (AX2.buildItemsLegacy || AX2.buildItems))(rec.domain, rec.pick || { key: '', custom: '' }, rec.code, rec.set || 'A');
       list.forEach(function (it) { graded[it.id] = AX2.grade(it, (rec.txt || {})[it.id]); });
     }
 
-    var h = '<p class="meta" style="margin:0">' + (S.res.phase === 'pre' ? '업무 역량평가' : esc(AX2.PHASES[S.res.phase])) + ' · ' + esc(dom.name) + (rec.org ? ' · ' + esc(rec.org) : '') + '</p>' +
+    var h = '<p class="meta" style="margin:0">' + '업무 역량평가 · ' + esc(AX2.PHASES[S.res.phase]) + ' · ' + esc(dom.name) + (rec.org ? ' · ' + esc(rec.org) : '') + '</p>' +
       '<h1 style="margin-top:6px">업무 역량평가 결과</h1>' +
       '<div class="rtop"><div class="slab"><div><div class="big num">Lv.' + showLv + '</div></div><div><div class="lv">' + esc(lvName(showLv)) + (post ? ' (확정 레벨)' : ' (인식 레벨)') + '</div><p>종합 평균 ' + f2(sc.overall) + ' / 4.00 · ' + esc(AX2.LV[showLv].desc) + '</p></div></div>' +
       '<div class="ladder">' + [4, 3, 2, 1].map(function (k) { return '<div class="step' + (k === showLv ? ' on' : '') + '"><b class="num">Lv.' + k + '</b><span class="t">' + esc(lvName(k)) + (k === showLv ? ' · 현재 단계' : '') + '</span><span class="rng"></span></div>'; }).join('') + '</div></div>';
@@ -412,17 +446,17 @@
         (ev.monthlyMin ? '<br>인정된 월 절감 시간: <b>' + f2(ev.monthlyMin / 60) + '시간</b>' : '') + '</div>';
     }
     if (cmp) {
-      h += '<div class="band" style="padding-bottom:0"><h2>사전 대비 변화</h2><div class="xt"><table class="xtbl"><thead><tr><th></th><th>사전</th><th>사후</th><th>판정</th></tr></thead><tbody>' +
+      h += '<div class="band" style="padding-bottom:0"><h2>1차 대비 변화</h2><div class="xt"><table class="xtbl"><thead><tr><th></th><th>1차</th><th>2차</th><th>판정</th></tr></thead><tbody>' +
         '<tr><td>⒜ 동일 기준(작성 평가 레벨)</td><td class="c">' + lvChip(pre.sel) + '</td><td class="c">' + lvChip(d.sel) + '</td><td class="c">' + verdictBadge(cmp.same) + '</td></tr>' +
-        '<tr><td>⒝ 보수적(사전 인식 → 사후 확정)</td><td class="c">' + lvChip(pre.sel) + '</td><td class="c">' + lvChip(d.conf) + '</td><td class="c">' + verdictBadge(cmp.strict) + '</td></tr>' +
+        '<tr><td>⒝ 보수적(1차 인식 → 2차 확정)</td><td class="c">' + lvChip(pre.sel) + '</td><td class="c">' + lvChip(d.conf) + '</td><td class="c">' + verdictBadge(cmp.strict) + '</td></tr>' +
         '<tr class="sum"><td>종합 평균 변화</td><td class="c">' + f2(pre.sc.overall) + '</td><td class="c">' + f2(sc.overall) + '</td><td class="c">' + (cmp.delta >= 0 ? '+' : '') + f2(cmp.delta) + '</td></tr></tbody></table></div>' +
-        '<p style="margin-top:8px">· <b>취약 영역 개선</b>: 사전 최저 영역 ' + (cmp.weak.length === 3 ? '(세 영역 동점)' : cmp.weak.map(function (k) { return '영역 ' + k; }).join(', ')) + ' → ' + (cmp.weakImproved ? '<b>개선됨</b>' : '<b>아직 개선 기준 미달</b>') + ' (영역 점수 +' + f2(AX2.CFG.growthDelta) + ' 이상 상승 또는 최저에서 벗어남)</p>' +
+        '<p style="margin-top:8px">· <b>취약 영역 개선</b>: 1차 최저 ' + (cmp.weak.length === 3 ? '(세 영역 동점)' : cmp.weak.map(function (k) { return '영역 ' + k; }).join(', ')) + ' → ' + (cmp.weakImproved ? '<b>개선됨</b>' : '<b>아직 개선 기준 미달</b>') + ' (영역 점수 +' + f2(AX2.CFG.growthDelta) + ' 이상 상승 또는 최저에서 벗어남)</p>' +
         (cmp.settled === null ? '' : '<p>· <b>정착</b>(1차·2차 모두 Lv.3 이상, 절감 시간 유지·증가): ' + (cmp.settled ? '<b>정착</b>' : '<b>확인 중</b>') + '</p>') + '</div>';
     }
-    h += '<div class="band" style="padding-bottom:0"><h2>영역별 점수</h2><p class="muted" style="margin-top:6px">영역 점수 = 해당 영역 문항 수준의 평균(문항 하나가 두 영역에 걸치기도 함). 세로선은 사전 점수입니다.</p><div class="grid2"><div class="bars">' +
+    h += '<div class="band" style="padding-bottom:0"><h2>영역별 점수</h2><p class="muted" style="margin-top:6px">영역 점수 = 해당 영역 문항 수준의 평균(문항 하나가 두 영역에 걸치기도 함). 세로선은 1차 점수입니다.</p><div class="grid2"><div class="bars">' +
       ['A', 'B', 'C'].map(function (k) {
         var v = sc.area[k];
-        return '<div class="br"><div class="h"><span>영역 ' + k + ' · ' + esc(AX2.AREAS[k]) + '</span><span class="num">' + f2(v) + (pre ? ' (사전 ' + f2(pre.sc.area[k]) + ')' : '') + '</span></div><div class="tr"><i style="width:' + ((v - 1) / 3 * 100) + '%"></i>' + (pre ? '<em style="left:' + ((pre.sc.area[k] - 1) / 3 * 100) + '%" title="사전"></em>' : '') + '</div></div>';
+        return '<div class="br"><div class="h"><span>영역 ' + k + ' · ' + esc(AX2.AREAS[k]) + '</span><span class="num">' + f2(v) + (pre ? ' (1차 ' + f2(pre.sc.area[k]) + ')' : '') + '</span></div><div class="tr"><i style="width:' + ((v - 1) / 3 * 100) + '%"></i>' + (pre ? '<em style="left:' + ((pre.sc.area[k] - 1) / 3 * 100) + '%" title="1차"></em>' : '') + '</div></div>';
       }).join('') + '</div><div>' + radar(pre ? pre.sc.area : null, sc.area) + '</div></div></div>';
 
     var subs = Object.keys(sc.sub).sort(function (a, b) { return sc.sub[a] - sc.sub[b]; }).slice(0, 3);
@@ -474,13 +508,14 @@
     open: function () { if (S.view !== 'quiz' && S.view !== 'evidence') S.view = 'setup'; render(); E.show('vP2'); },
     openResult: function (phase) { S.res = { code: uid(), phase: phase }; S.view = 'result'; render(); E.show('vP2'); },
     status: function () {
-      var s = { pre: false, post1: false, post2: false, draft: null };
-      myRecs().forEach(function (r) { s[r.phase] = true; });
+      var s = { pre: false, post1: false, post2: false, draft: null, due: 0 };
+      var mr = myRecs(); mr.forEach(function (r) { s[r.phase] = true; }); s.due = dueAt(mr);
       var d = load(draftKey(), null);
       if (d && d.p && d.p.code === uid()) s.draft = { phase: d.p.phase, n: Object.keys(d.txt || {}).filter(function (k) { return (d.txt[k] || '').trim(); }).length };
       return s;
     },
     mine: myRecs,
+    setGap: function (n) { n = Number(n); if (isFinite(n) && n >= 0) AX2.CFG.gapDays = n; },
     allRecords: allRecs,
     setRecords: function (list) { save(K_REC, list || []); },
     recordsKey: K_REC

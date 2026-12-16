@@ -5,7 +5,7 @@
 (function () {
   var STEPS = [
     { k: 'basic', name: 'AX 역량 기본 진단' },
-    { k: 'p2', name: '업무 역량평가 (사전·사후)' },
+    { k: 'p2', name: '업무 역량평가 (1차·2차)' },
         { k: 'apa', name: 'AI 활용도 평가' }
   ];
   function $(id) { return document.getElementById(id); }

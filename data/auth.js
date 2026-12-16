@@ -198,8 +198,8 @@
     remote: remote,
     /* 서버 채점(정답은 서버에만 있음) — 서버에 연결된 상태에서만 동작 */
     gradeBasic: async function (answers) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 채점할 수 없습니다.' }; return call({ action: 'gradeBasic', token: s.token, answers: answers }); },
-    p2Items: async function (domain, pick) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 문항을 불러올 수 없습니다.' }; return call({ action: 'p2Items', token: s.token, domain: domain, pick: pick }); },
-    p2Grade: async function (domain, pick, txt) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 채점할 수 없습니다.' }; return call({ action: 'p2Grade', token: s.token, domain: domain, pick: pick, txt: txt }); },
+    p2Items: async function (domain, pick, phase, set) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 문항을 불러올 수 없습니다.' }; return call({ action: 'p2Items', token: s.token, domain: domain, pick: pick, phase: phase || 'pre', set: set || '' }); },
+    p2Grade: async function (domain, pick, txt, phase, set) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 채점할 수 없습니다.' }; return call({ action: 'p2Grade', token: s.token, domain: domain, pick: pick, txt: txt, phase: phase || 'pre', set: set || '' }); },
     saveP2: async function (rec) { var s = readSession(); if (!remote || !s) return { ok: true, local: true }; return call({ action: 'saveP2', token: s.token, record: rec }); },
     saveAsset: async function (a) { var s = readSession(); if (!remote || !s) return { ok: true, local: true }; return call({ action: 'saveAsset', token: s.token, asset: a }); },
     /* AI 활용도 평가(STEP 4): 서버 모드는 Apps Script 로, 로컬 데모는 이 브라우저 안의 같은 로직으로 처리 */

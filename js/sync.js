@@ -35,6 +35,7 @@
         else { as = as.filter(function (x) { return x.id !== it.d.id; }); as.push(it.d); }
       });
       if (window.EDUXP2 && EDUXP2.setRecords) EDUXP2.setRecords(p2);
+      if (r.p2GapDays != null && window.EDUXP2 && EDUXP2.setGap) EDUXP2.setGap(r.p2GapDays);
       try { localStorage.setItem(K_AS, JSON.stringify(as)); } catch (e) {}
     }
     return r;
