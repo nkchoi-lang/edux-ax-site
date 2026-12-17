@@ -463,7 +463,7 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
           </label>
         </div>
         <div class="actions"><button class="btn" type="submit" id="bStart" disabled>진단 시작하기</button><button class="btn ghost" type="button" id="bResume" hidden>이어서 진단하기</button><button class="btn ghost" type="button" id="bStartHome">← 홈으로</button></div>
-        <p class="note">문제는 대상별 문제 은행(각 30문항)에서 난이도 칸마다 하나씩 무작위로 뽑으며, 다시 진단하면 다른 문제가 나옵니다. 객관식은 이 브라우저 안에서 채점됩니다. claude.ai 페이지에서 열면 서술형 답안만 EDUX에 보내 정밀 채점과 피드백을 받습니다(이름·직군은 보내지 않음).</p>
+        <p class="note">문제는 대상별 문제 은행(각 30문항)에서 난이도 칸마다 하나씩 무작위로 뽑으며, 다시 진단하면 다른 문제가 나옵니다. 채점은 서버에서 이루어지며, 서술형은 평가 요소를 기준으로 채점됩니다. AI 채점이 켜져 있는 경우에는 서술형 답안만(이름·직군 제외) 외부 AI 서비스로 전송되어 채점에 함께 쓰입니다.</p>
         <p class="tiny" style="margin-top:10px">통합 v2.0 · 기본 진단(시나리오 객관식 + 짧은 서술형)</p>
         <div class="err" id="bankErr" hidden>문제 은행 파일(data 폴더)을 불러오지 못했습니다. index.html과 data 폴더를 같은 위치에 두었는지 확인해 주세요.</div>
       </form>
@@ -537,7 +537,7 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 
   <div class="band" style="padding-bottom:0">
     <h2>문항별 결과와 피드백</h2>
-    <p class="muted" style="margin-top:6px">객관식은 고른 선택지의 적절성(최선·적절·부분적·부적절)으로, 서술형은 규칙 채점(평가 요소 3개)과 EDUX 채점을 50:50으로 반영합니다.</p>
+    <p class="muted" style="margin-top:6px">객관식은 고른 선택지의 적절성(최선·적절·부분적·부적절)으로, 서술형은 평가 요소를 기준으로 한 규칙 채점을 기본으로 하고, AI 채점이 켜져 있으면 규칙 채점과 50:50으로 반영합니다.</p>
     <div id="aiStat"></div>
     <div id="saveStat"></div>
     <div id="qlist"></div>
@@ -600,7 +600,7 @@ const ICONS=[
  '<path d="M8 12h28M8 22h28M8 32h28" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="12" r="4.5" fill="#ffd84a" stroke="currentColor" stroke-width="2"/><circle cx="29" cy="22" r="4.5" fill="var(--card,#fff)" stroke="currentColor" stroke-width="2"/><circle cx="19" cy="32" r="4.5" fill="var(--card,#fff)" stroke="currentColor" stroke-width="2"/>',
  '<circle cx="19" cy="19" r="11" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M14 19l4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 27l10 10" stroke="#ffd84a" stroke-width="5" stroke-linecap="round"/>'];
 /* ===== 3. 채점·레벨 기준 =====
- 객관식: 고른 선택지의 수준(1~4)이 그대로 문항 수준. 서술형: 규칙 채점(평가 요소 3개) + EDUX 채점 ÷ 2.
+ 객관식: 고른 선택지의 수준(1~4)이 그대로 문항 수준. 서술형: 규칙 채점(평가 요소 기준), AI 채점이 켜져 있으면 (규칙 + AI) ÷ 2.
  종합·축 점수 = 문항 수준의 난이도 가중 평균(가중치 = 난이도 단계 1~5).
  표시 점수(5점 만점) = 1 + (평균-1) × 4/3 (1.0~5.0점, 소수 첫째 자리 내림). 레벨은 2.0/3.0/4.0점 경계.
  Lv.1 입문 : 평균 1.75 미만 / Lv.2 기초활용 : 2.5 미만 / Lv.3 실무적용 : 3.25 미만 / Lv.4 고도화·선도 : 3.25 이상 */
@@ -692,13 +692,13 @@ const gradeOf=(it,k)=>{
  const v0=st.rev&&st.rev[it.id],v=v0&&v0.a===String(st.ans[k]==null?'':st.ans[k])?v0:null;
  if(!v)return it.type==='mc'?{mc:true,met:[],m:0,lv:1,notes:[],leak:false,opt:null,best:null}:{met:[],m:0,lv:1,notes:[],leak:false};
  if(it.type==='mc')return {mc:true,met:[],m:0,lv:v.lv,notes:[],leak:false,opt:it.opts.find(o=>o.k===v.a)||null,best:it.opts.reduce((b,o)=>(!b||o.lv>b.lv?o:b),null)};
- return {met:v.met,m:v.m,lv:v.lv,notes:v.notes,leak:v.leak}};
+ return {met:v.met,m:v.m,lv:v.lv,rl:v.rl,ai:v.ai||null,notes:v.notes,leak:v.leak}};
 async function ensureRev(){
  if(!SEC||revOk())return {ok:true};
  const answers={};IT.forEach((it,k)=>{answers[it.id]=String(st.ans[k]==null?'':st.ans[k])});
  let r;try{r=await AXAuth.gradeBasic(answers)}catch(e){r=null}
  if(!r||!r.ok)return {ok:false,error:(r&&r.error)||'채점하지 못했습니다. 잠시 후 다시 시도해 주세요.'};
- st.rev=Object.assign({},st.rev,r.rev);save();applyRev();return {ok:true}}
+ st.rev=Object.assign({},st.rev,r.rev);st.aiOn=!!r.ai;save();applyRev();return {ok:true}}
 const applySel=()=>{IT=st.sel.map(id=>bankOf(st.aud).find(x=>x.id===id));applyRev()};
 if(st.sel.length===10)applySel();
 const N=10,NEED=8;
@@ -719,8 +719,9 @@ const EDUXAPI=window.EDUX={$,esc,toast,show,SESS,
 const sampleP=(window.claude&&typeof window.claude.use==='function')
  ?Promise.race([window.claude.use('sample').catch(()=>null),new Promise(r=>setTimeout(()=>r(null),15000))])
  :Promise.resolve(null);
-let aiMode='checking',aiErr='',aiDone=0,aiTotal=0;
-sampleP.then(s=>{aiMode=s?'on':'off';if(!$('vResult').hidden)renderResult()});
+let aiMode=SEC?'off':'checking',aiErr='',aiDone=0,aiTotal=0;
+const AINM=SEC?'AI':'EDUX';   /* 웹(서버 채점): 서버가 AI 채점을 켜 두었을 때만 반영 */
+if(!SEC)sampleP.then(s=>{aiMode=s?'on':'off';if(!$('vResult').hidden)renderResult()});
 
 /* ===== 시작 화면 ===== */
 $('areaList').innerHTML=AREAS.map((a,i)=>`<div class="area"><svg viewBox="0 0 44 44" aria-hidden="true">${ICONS[i]}</svg><div><h3>${a.n}</h3><p>${a.d}</p></div></div>`).join('');
@@ -843,7 +844,7 @@ async function gradeAI(){
 /* ===== 결과 계산 ===== */
 const wavg=xs=>{const ws=xs.reduce((s,x)=>s+x.w,0);return ws?xs.reduce((s,x)=>s+x.w*x.fin,0)/ws:null};
 function calc(){
- const items=IT.map((it,k)=>{const mc=it.type==='mc',r=gradeOf(it,k);const a=!mc&&st.ai[k]&&st.ai[k].text===String(st.ans[k])?st.ai[k]:null;const fin=mc?r.lv:(a?(r.lv+a.level)/2:r.lv);return {k,it,r,a,fin,w:it.tier,mc}});
+ const items=IT.map((it,k)=>{const mc=it.type==='mc',r=gradeOf(it,k);const a=!mc&&st.ai[k]&&st.ai[k].text===String(st.ans[k])?st.ai[k]:null;const fin=mc?r.lv:(a?(r.lv+a.level)/2:r.lv);const a2=a||(SEC&&r.ai?r.ai:null);return {k,it,r,a:a2,fin,w:it.tier,mc}});
  const avg=wavg(items);
  const area=AREAS.map((_,a)=>{const xs=items.filter(x=>x.it.area===a),av=wavg(xs),v=av==null?avg:av,m=wavg(xs.filter(x=>x.mc)),s=wavg(xs.filter(x=>!x.mc));
   return {k:a,n:xs.length,avg:v,pt:sc5(v),pc:pc5(v),lv:lvOf(v),mcPt:m==null?null:sc5(m),saPt:s==null?null:sc5(s)}});
@@ -886,7 +887,7 @@ function renderResult(){
  $('rMeta').textContent=['진단일 '+today(),AUD[st.aud]+(st.aud==='school'?' · '+ROLE[st.role]:''),st.aud==='company'?st.dept:'',`객관식 ${R.mcN} · 서술형 ${R.saN} · 난이도 5단계`].filter(Boolean).join(' · ');
  $('rScore').innerHTML=`${R.pt.toFixed(1)}<small>/ 5점</small>`;
  $('rLv').textContent=`Lv.${R.lv} ${L.n}`;$('rLvDesc').textContent=L.d;
- $('rBasis').textContent=R.aiN===R.saN?'객관식 선택 + 서술형(규칙·EDUX 채점) 반영':aiMode==='busy'?'서술형 EDUX 채점 중 — 끝나면 점수가 갱신됩니다':R.aiN?`서술형 EDUX 채점 ${R.aiN}/${R.saN}개 반영, 나머지는 규칙 채점`:'객관식 선택 + 서술형 규칙 채점 반영';
+ $('rBasis').textContent=R.aiN===R.saN&&R.saN?`객관식 선택 + 서술형(규칙·${AINM} 채점) 반영`:aiMode==='busy'?'서술형 EDUX 채점 중 — 끝나면 점수가 갱신됩니다':R.aiN?`서술형 ${AINM} 채점 ${R.aiN}/${R.saN}개 반영, 나머지는 규칙 채점`:'객관식 선택 + 서술형 규칙 채점 반영';
  $('ladder').innerHTML=LV.map((x,k)=>`<div class="step${k+1===R.lv?' on':''}"><b class="num">Lv.${k+1}</b><span class="t">${x.n}${k+1===R.lv?' · 현재 단계':''}</span><span class="rng num">${x.r}</span></div>`).reverse().join('');
  // 난이도 프로필
  $('prof').innerHTML=R.items.map(x=>`<div class="pc" title="${esc(x.it.name)}"><b class="num">${f5(x.fin)}</b><div class="pbar l${Math.min(4,Math.max(1,Math.round(x.fin)))}${x.mc?'':' sa'}" style="height:${Math.max(4,pc5(x.fin)*.82)}%"></div></div>`).join('');
@@ -897,7 +898,7 @@ function renderResult(){
  // 유형별 요약
  const M=R.mc,S=R.sa;
  $('tcards').innerHTML=`<div class="tc"><div class="lab">시나리오형 객관식 · ${M.n}문항</div><div class="big num">${M.pt==null?'-':M.pt.toFixed(1)}<small>/ 5점</small></div><p>최선의 선택 ${M.top}문항 · 위험·부적절한 선택 ${M.bad}문항</p></div>
-  <div class="tc"><div class="lab">단답·한두 줄 서술형 · ${S.n}문항</div><div class="big num">${S.pt==null?'-':S.pt.toFixed(1)}<small>/ 5점</small></div><p>평가 요소 충족 ${S.metY}/${S.metT}개${R.aiN?` · EDUX 채점 ${R.aiN}/${S.n}문항 반영`:''}</p></div>`;
+  <div class="tc"><div class="lab">단답·한두 줄 서술형 · ${S.n}문항</div><div class="big num">${S.pt==null?'-':S.pt.toFixed(1)}<small>/ 5점</small></div><p>평가 요소 충족 ${S.metY}/${S.metT}개${R.aiN?` · ${AINM} 채점 ${R.aiN}/${S.n}문항 반영`:''}</p></div>`;
  $('ins').innerHTML=insights().map(x=>`<li class="${x.k}"><b>${x.h}</b>${esc(x.t)}</li>`).join('');
  // 역량 축
  $('bars').innerHTML=R.area.map(a=>`<div class="br${!R.flat&&a===R.weak?' weak':''}${!R.flat&&a===R.best?' best':''}"><div class="h"><span>${AREAS[a.k].n}</span><span class="num">${a.pt.toFixed(1)}점 · Lv.${a.lv}</span></div><div class="tr"><i style="width:${a.pc}%"></i><em style="left:${R.pc}%"></em></div><p>${a.n}문항 반영${a.mcPt!=null?` · 객관식 ${a.mcPt.toFixed(1)}`:''}${a.saPt!=null?` · 서술형 ${a.saPt.toFixed(1)}`:''}${!R.flat&&a===R.best?' · 강점':''}${!R.flat&&a===R.weak?' · 우선 보완':''}</p></div>`).join('');
@@ -913,6 +914,7 @@ function renderResult(){
  if(aiMode==='busy')SS.innerHTML=`<div class="aistat"><span class="spin"></span>EDUX가 서술형 답안을 채점하고 있습니다 (${aiDone}/${aiTotal}). 끝나면 점수와 피드백이 자동으로 갱신됩니다.</div>`;
  else if(aiMode==='checking'&&R.aiN<R.saN)SS.innerHTML='<div class="aistat"><span class="spin"></span>EDUX 채점을 쓸 수 있는지 확인하고 있습니다.</div>';
  else if(aiMode==='error')SS.innerHTML=`<div class="aistat">${esc(aiErr)} 지금은 서술형에 규칙 채점이 반영되어 있습니다. <button class="btn sm ghost" id="bAI">EDUX 채점 다시 시도</button></div>`;
+ else if(SEC)SS.innerHTML=R.aiN<R.saN?'<div class="aistat">서술형은 평가 요소를 기준으로 채점되었습니다.</div>':'';
  else if(aiMode==='off'&&R.aiN<R.saN)SS.innerHTML='<div class="aistat">서술형의 EDUX 채점은 claude.ai 페이지에서 열었을 때 제공됩니다. 지금은 서술형에 규칙 채점(평가 요소 3개)만 반영되어 있습니다.</div>';
  else if(aiMode==='on'&&R.aiN<R.saN)SS.innerHTML='<div class="aistat">답안이 바뀐 문항이 있습니다. <button class="btn sm ghost" id="bAI">EDUX 채점 받기</button></div>';
  else SS.innerHTML='';
@@ -924,10 +926,10 @@ function renderResult(){
    ${o&&o.lv<4&&bst?`<p><b>가장 적절한 선택</b> ${bst.k}. ${esc(bst.text)}</p>`:''}
    <p class="why"><b>해설</b>${esc(it.why||'')}</p>
    <details><summary>전체 선택지 해설</summary><ul class="olist">${it.opts.map(p=>`<li><b>${p.k}. ${esc(p.text)}</b><span class="ob l${p.lv}">${OPTLV[p.lv]}</span><br>${esc(p.fb)}</li>`).join('')}</ul></details></div></details>`}
-  return `<details class="qd"><summary>${head}<span class="s">규칙 ${f5(x.r.lv)}${a?` · EDUX ${f5(a.level)}`:''} → <b class="num">${f5(x.fin)}</b> / 5</span></summary>
+  return `<details class="qd"><summary>${head}<span class="s">규칙 ${f5(x.r.rl!=null?x.r.rl:x.r.lv)}${a?` · ${AINM} ${f5(a.level)}`:''} → <b class="num">${f5(x.fin)}</b> / 5</span></summary>
    <ul class="crit">${x.r.met.map(c=>`<li class="${c.y?'y':''}">${esc(c.n)}</li>`).join('')}</ul>
    ${x.r.notes.length?`<p class="note" style="margin-top:8px;color:var(--warn)">${esc(x.r.notes.join(' '))}</p>`:''}
-   ${a?`<div class="fb"><b>EDUX 피드백</b>${a.strengths?`<p style="margin-top:4px">잘한 점: ${esc(a.strengths)}</p>`:''}${a.improve.length?`<ul>${a.improve.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}</div>`:''}
+   ${a?`<div class="fb"><b>${AINM} 피드백</b>${a.strengths?`<p style="margin-top:4px">잘한 점: ${esc(a.strengths)}</p>`:''}${a.improve.length?`<ul>${a.improve.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}</div>`:''}
    <details><summary>내가 쓴 답안</summary><div class="code">${esc(st.ans[x.k])}</div></details>
    <details><summary>모범 답안</summary><div class="code">${esc(it.ex)}</div></details></details>`}).join('');
  $('bAI')?.addEventListener('click',gradeAI);
