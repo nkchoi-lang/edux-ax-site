@@ -95,5 +95,5 @@ AX2.CFG = {
 };
 
 AX2.PHASES = {pre:'1차 평가', post1:'2차 평가', post2:'2차 평가(이전 기록)'};
-AX2.CFG.gapDays = 7;           /* 1차→2차 응시 간격(일). 서버 값(P2_GAP_DAYS)이 있으면 그 값을 따릅니다 */
+AX2.CFG.sched = null;          /* 평가 일정(1차·2차 시작일). 서버/로컬에서 받아 js/p2_app.js 가 채웁니다 */
 

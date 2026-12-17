@@ -58,6 +58,14 @@
   function lset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var LM = 'ax-local-members', LR = 'ax-local-results', LC = 'ax4-customers';
   var ALL = { basic: true, p2: true, asset: true, apa: true };
+  /* 평가 일정(로컬 데모용): 서버(Code.gs p2Sched_)와 같은 계산 — 시작일부터 5일간 고정, 1차 시작일은 관리자 지정(비우면 배포일) */
+  var LS_SCHED = 'ax4-p2sched', PRE_DEFAULT = '2026-12-17', WIN_DAYS = 5;
+  function okDate(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00+09:00')); }
+  function localSched() {
+    var sv = {}; try { sv = JSON.parse(localStorage.getItem(LS_SCHED) || '{}') || {}; } catch (e) { sv = {}; }
+    function one(v) { v = String(v || ''); if (!okDate(v)) return { date: '', start: 0, end: 0 }; var st = Date.parse(v + 'T00:00:00+09:00'); return { date: v, start: st, end: st + WIN_DAYS * 86400000 - 1 }; }
+    return { days: WIN_DAYS, pre: one(sv.pre || PRE_DEFAULT), post1: one(sv.post1) };
+  }
   function lcust(code) { return lget(LC).filter(function (c) { return c.code === code; })[0] || null; }
   function pubUser(m) {
     var c = m.customer ? lcust(m.customer) : null;
@@ -183,6 +191,23 @@
       if (ex) l[l.indexOf(ex)] = o; else l.push(o);
       lset(LC, l); return { ok: true };
     },
+    /* 업무 역량평가 일정(1차·2차 시작일): 서버 모드는 서버에, 로컬 데모는 이 브라우저에 저장 */
+    adminP2Sched: async function () {
+      var s = readSession();
+      if (!s || s.user.role !== 'admin') return { ok: false, error: '관리자만 사용할 수 있습니다.' };
+      if (remote) return call({ action: 'adminP2Sched', token: s.token });
+      return { ok: true, sched: localSched() };
+    },
+    adminSetP2Sched: async function (pre, post1) {
+      var s = readSession();
+      if (!s || s.user.role !== 'admin') return { ok: false, error: '관리자만 사용할 수 있습니다.' };
+      if (remote) return call({ action: 'adminSetP2Sched', token: s.token, pre: pre, post1: post1 });
+      pre = String(pre || '').trim(); post1 = String(post1 || '').trim();
+      if (pre && !okDate(pre)) return { ok: false, error: '1차 평가 시작일 형식이 올바르지 않습니다.' };
+      if (post1 && !okDate(post1)) return { ok: false, error: '2차 평가 시작일 형식이 올바르지 않습니다.' };
+      try { localStorage.setItem(LS_SCHED, JSON.stringify({ pre: pre, post1: post1 })); } catch (e) {}
+      return { ok: true, sched: localSched() };
+    },
     adminDeleteCustomer: async function (code) {
       var s = readSession();
       if (!s || s.user.role !== 'admin') return { ok: false, error: '관리자만 사용할 수 있습니다.' };
@@ -196,6 +221,7 @@
     },
     /* 업무 역량평가·자산 기록의 서버 저장·조회(서버 모드에서만 동작) */
     remote: remote,
+    localSched: localSched,
     /* 서버 채점(정답은 서버에만 있음) — 서버에 연결된 상태에서만 동작 */
     gradeBasic: async function (answers) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 채점할 수 없습니다.' }; return call({ action: 'gradeBasic', token: s.token, answers: answers }); },
     p2Items: async function (domain, pick, phase, set) { var s = readSession(); if (!remote || !s) return { ok: false, error: '서버에 연결되어 있지 않아 문항을 불러올 수 없습니다.' }; return call({ action: 'p2Items', token: s.token, domain: domain, pick: pick, phase: phase || 'pre', set: set || '' }); },

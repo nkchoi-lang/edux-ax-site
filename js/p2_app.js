@@ -110,17 +110,47 @@
     var has = {}; (recs || []).forEach(function (r) { has[r.phase] = true; });
     return !has.pre ? 'pre' : !has.post1 ? 'post1' : null;
   }
-  function gapDays() { return AX2.CFG.gapDays == null ? 7 : AX2.CFG.gapDays; }
-  function dueAt(recs) {   /* 2차 응시 가능 시각 = 1차 저장 시각 + 간격(해당 없으면 0) */
-    var pre = (recs || []).filter(function (r) { return r.phase === 'pre'; })[0];
-    if (!pre || (recs || []).some(function (r) { return r.phase === 'post1'; })) return 0;
-    var at = Number(pre.savedAt || pre.ts) || 0; return at ? at + gapDays() * 86400000 : 0;
+  /* 평가 일정: 관리자가 지정한 1차·2차 시작일(서버는 myData 로, 로컬 데모는 이 브라우저에서). 기간 안내는 시작일부터 days(5)일간이며 응시를 막지 않습니다. */
+  function sched() {
+    if (window.AXAuth && !AXAuth.remote && AXAuth.localSched) return AXAuth.localSched();
+    return AX2.CFG.sched || { days: 5, pre: { date: '', start: 0, end: 0 }, post1: { date: '', start: 0, end: 0 } };
+  }
+  function isAdmin() { var s = window.AXAuth && AXAuth.session && AXAuth.session(); return !!(s && s.user && s.user.role === 'admin'); }
+  /* 응시 기간 상태: open(응시 가능) / nodate(2차 일정 미정) / before(시작 전) / closed(기간 종료). 관리자는 제한 없음. */
+  function winState(ph) {
+    var w = sched()[ph]; if (isAdmin()) return 'open';
+    if (!w || !w.start) return 'nodate';
+    var t = Date.now(); return t < w.start ? 'before' : t > w.end ? 'closed' : 'open';
+  }
+  function phaseLabel(ph) { return ph === 'pre' ? '1차 평가' : '2차 평가'; }
+  function dueAt(recs) {   /* 2차 응시 가능 시각(2차 시작일). 해당 없으면 0 */
+    var r = recs || [];
+    if (!r.some(function (x) { return x.phase === 'pre'; }) || r.some(function (x) { return x.phase === 'post1'; })) return 0;
+    return sched().post1.start || 0;
+  }
+  function noDate(recs) { var r = recs || []; return r.some(function (x) { return x.phase === 'pre'; }) && !r.some(function (x) { return x.phase === 'post1'; }) && !sched().post1.start; }
+  function blockMsg(ph) {   /* 응시할 수 없는 이유(기간 안이면 빈 문구) */
+    var st = winState(ph), w = sched()[ph], n = sched().days || 5;
+    if (st === 'nodate') return '2차 평가 일정이 아직 정해지지 않았습니다. 일정이 정해지면 응시할 수 있습니다.';
+    if (st === 'before') return phaseLabel(ph) + '는 <b>' + ymd(w.date, 0) + '</b>부터 응시할 수 있습니다.';
+    if (st === 'closed') return phaseLabel(ph) + ' 응시 기간(' + ymd(w.date, 0) + ' ~ ' + ymd(w.date, n - 1) + ')이 끝나 더 이상 응시할 수 없습니다.';
+    return '';
+  }
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function ymd(d, add) {   /* 'yyyy-MM-dd' + add일 → '2026.12.17(목)' (요일은 날짜 그대로 계산) */
+    var a = String(d).split('-'), t = new Date(Date.UTC(+a[0], +a[1] - 1, +a[2] + (add || 0)));
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return t.getUTCFullYear() + '.' + z(t.getUTCMonth() + 1) + '.' + z(t.getUTCDate()) + '(' + WD[t.getUTCDay()] + ')';
+  }
+  function periodHtml(ph, lab) {
+    var sc = sched(), x = sc[ph], n = sc.days || 5, st = winState(ph);
+    return '<li><b>' + lab + ' 기간:</b> ' + (x && x.date ? ymd(x.date, 0) + ' ~ ' + ymd(x.date, n - 1) + ' (' + n + '일간)' + (Date.now() > x.end && !isAdmin() ? ' · <b>종료</b>' : '') : (ph === 'pre' ? '일정 준비 중' : '일정이 정해지면 안내됩니다')) + '</li>';
   }
   function fmtDay(t) { var d = new Date(t), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '.' + z(d.getMonth() + 1) + '.' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function renderSetup() {
     var mine = myRecs(), d = load(draftKey(), null);
     if (d && (!d.p || d.p.code !== uid())) d = null;
-    var ph0 = nextPhase(mine), due0 = ph0 === 'post1' ? dueAt(mine) : 0, locked = due0 > Date.now();
+    var ph0 = nextPhase(mine), due0 = ph0 === 'post1' ? dueAt(mine) : 0, locked = !!ph0 && winState(ph0) !== 'open';
     var h = '<h1>업무 역량평가</h1>' +
       '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>' +
       '<p class="lead">평가는 <b>1차와 2차, 두 번</b> 응시합니다. 응시할 때마다 문제은행에서 문항이 무작위로 나오고, 2차에는 1차와 다른 문항이 나옵니다. 두 번의 점수를 비교해 <b>점수 변화</b>를 결과로 알려 드립니다.</p>';
@@ -130,7 +160,7 @@
     }
     if (ph0) {
       h += '<form class="form" id="p2form" autocomplete="off" onsubmit="return false">' +
-        '<div id="p2which" class="okmsg" style="margin:0 0 14px"></div><div class="row">' +
+        '<div class="row">' +
         '<label for="p2domain">내 업무 도메인 <small>필수</small><select id="p2domain">' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (S.p.domain === k ? ' selected' : '') + '>' + AX2.DOMAINS[k].name + '</option>'; }).join('') + '</select><small id="p2dnote">현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.</small></label></div>' +
         '<div class="row"><label for="p2org">소속 <small>선택</small><input id="p2org" maxlength="30" placeholder="예: 가상기획팀" value="' + esc(S.p.org) + '"></label>' +
         '<label for="p2job">직무 <small>선택</small><input id="p2job" maxlength="30" placeholder="예: 기획·영업·행정 등" value="' + esc(S.p.job) + '"></label></div>' +
@@ -140,20 +170,15 @@
     } else {
       h += '<div class="okmsg">1차·2차 평가를 모두 마쳤습니다. 아래에서 결과와 점수 변화를 확인하세요.</div><div id="p2mine" style="margin-top:12px"></div><div class="actions"><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div>';
     }
-    h += '<div class="box" style="margin-top:20px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
+    h += '<div class="box" style="margin-top:20px"><div class="lab">평가 일정 안내</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' + periodHtml('pre', '1차 평가') + periodHtml('post1', '2차 평가') + '</ul>' +
+      (locked ? '<div class="alert" style="margin-top:10px">' + blockMsg(ph0) + '</div>' : '') + '</div>';
+    h += '<div class="box" style="margin-top:12px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
       '<li><b>레벨 기준:</b> ' + [1, 2, 3, 4].map(function (k) { return 'Lv.' + k + ' ' + esc(AX2.LV[k].name) + '(' + esc(AX2.LV[k].desc) + ')'; }).join(' / ') + '</li>' +
-      '<li><b>응시 간격:</b> 1차를 마친 뒤 ' + gapDays() + '일이 지나야 2차에 응시할 수 있습니다.</li>' +
       '<li><b>복사·붙여넣기 제한:</b> 공정한 평가를 위해 답안 작성 칸과 문제 자료에서는 복사·붙여넣기가 막혀 있습니다. 직접 입력해 주세요.</li></ul></div>';
     $root.innerHTML = h;
     function upd() {
-      var ph = nextPhase(mine), dom = $('p2domain'), dn = $('p2dnote'), wh = $('p2which');
+      var ph = nextPhase(mine), dom = $('p2domain'), dn = $('p2dnote');
       var pre = mine.filter(function (r) { return r.phase === 'pre'; })[0];
-      if (wh) {
-        wh.className = locked ? 'alert' : 'okmsg';
-        wh.innerHTML = ph === 'pre' ? '이번 응시는 <b>1차 평가</b>로 저장됩니다. 응시한 뒤 ' + gapDays() + '일이 지나면 2차 평가에 응시할 수 있습니다.'
-          : locked ? '1차 평가를 마쳤습니다. <b>2차 평가는 ' + fmtDay(due0) + ' 이후</b>에 응시할 수 있습니다.'
-          : '1차 평가를 마쳤습니다. 지금 <b>2차 평가</b>에 응시할 수 있습니다. 1차와 다른 문항이 나옵니다.';
-      }
       if (dom) {
         if (pre && ph !== 'pre' && AX2.DOMAINS[pre.domain]) { dom.value = pre.domain; dom.disabled = true; dn.textContent = '1차 평가와 같은 도메인(' + AX2.DOMAINS[pre.domain].name + ')으로 진행됩니다.'; }
         else { dom.disabled = false; dn.textContent = '현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.'; }
@@ -173,7 +198,7 @@
       var all = myRecs(), ph = nextPhase(all), err = $('p2err'); err.hidden = true;
       if (!ph) return;
       var du = ph === 'post1' ? dueAt(all) : 0;
-      if (du > Date.now()) { err.textContent = '2차 평가는 ' + fmtDay(du) + ' 이후에 응시할 수 있습니다.'; err.hidden = false; return; }
+      if (winState(ph) !== 'open') { err.innerHTML = blockMsg(ph); err.hidden = false; return; }
       var pre = all.filter(function (r) { return r.phase === 'pre'; })[0];
       var au = $('p2ai'); if (au) AIX.use = au.checked;
       var dom = (ph !== 'pre' && pre && AX2.DOMAINS[pre.domain]) ? pre.domain : $('p2domain').value;
@@ -509,13 +534,14 @@
     openResult: function (phase) { S.res = { code: uid(), phase: phase }; S.view = 'result'; render(); E.show('vP2'); },
     status: function () {
       var s = { pre: false, post1: false, post2: false, draft: null, due: 0 };
-      var mr = myRecs(); mr.forEach(function (r) { s[r.phase] = true; }); s.due = dueAt(mr);
+      var mr = myRecs(); mr.forEach(function (r) { s[r.phase] = true; }); s.due = dueAt(mr); s.noDate = noDate(mr); s.preWin = winState('pre'); s.postWin = winState('post1');
       var d = load(draftKey(), null);
       if (d && d.p && d.p.code === uid()) s.draft = { phase: d.p.phase, n: Object.keys(d.txt || {}).filter(function (k) { return (d.txt[k] || '').trim(); }).length };
       return s;
     },
     mine: myRecs,
-    setGap: function (n) { n = Number(n); if (isFinite(n) && n >= 0) AX2.CFG.gapDays = n; },
+    setSched: function (o) { if (o && o.pre && o.post1) AX2.CFG.sched = o; },
+    sched: sched,
     allRecords: allRecs,
     setRecords: function (list) { save(K_REC, list || []); },
     recordsKey: K_REC
