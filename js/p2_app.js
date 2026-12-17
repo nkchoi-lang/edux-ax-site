@@ -1,4 +1,4 @@
-﻿/* 업무 역량평가(사전·사후) 화면 — part2 앱을 통합 앱(part1 디자인)에 맞게 옮긴 것.
+﻿/* AI 리터러시 평가(사전·사후) 화면 — part2 앱을 통합 앱(part1 디자인)에 맞게 옮긴 것.
  *  - 응시자 코드 대신 로그인 ID로 사전·사후를 연결합니다(같은 계정이면 같은 문제, 변화 비교).
  *  - 문항·채점·판정 로직은 data/p2/*.js(AX2)를 그대로 씁니다.
  *  - 저장: 이 브라우저 localStorage(ax4-p2-records). 서버로는 보내지 않습니다.
@@ -108,7 +108,7 @@
   /* 응시 차수: 1차(pre) → 간격(기본 7일) 뒤 2차(post1). 둘 다 마치면 결과만 봅니다. 문항은 응시할 때마다 문제은행에서 무작위 세트로 출제됩니다. */
   function nextPhase(recs) {
     var has = {}; (recs || []).forEach(function (r) { has[r.phase] = true; });
-    return !has.pre ? 'pre' : !has.post1 ? 'post1' : null;
+    return !has.pre ? 'pre' : null;
   }
   /* 평가 일정: 관리자가 지정한 1차·2차 시작일(서버는 myData 로, 로컬 데모는 이 브라우저에서). 기간 안내는 시작일부터 days(5)일간이며 응시를 막지 않습니다. */
   function sched() {
@@ -151,11 +151,11 @@
     var mine = myRecs(), d = load(draftKey(), null);
     if (d && (!d.p || d.p.code !== uid())) d = null;
     var ph0 = nextPhase(mine), due0 = ph0 === 'post1' ? dueAt(mine) : 0, locked = !!ph0 && winState(ph0) !== 'open';
-    var h = '<h1>업무 역량평가</h1>' +
-      '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>';
+    var h = '<h1>AI 리터러시 평가</h1>' +
+      '<p class="lead">AI를 안전하고 올바르게 쓰는 데 필요한 <b>AI 리터러시</b>를 확인합니다. AI가 알 수 있는 것과 없는 것, 저작권·출처, 개인정보, 공정성(편향), AI 사용 표시와 책임, 자료로 다시 판단하기까지 6과제를 업무 상황으로 풀어 봅니다(약 25분). 이 단계에서는 AI와 대화하지 않고, 주어진 사례와 AI 결과물을 보고 고르거나 직접 씁니다.</p>';
     if (d) {
       var n = Object.keys(d.txt || {}).filter(function (k) { return (d.txt[k] || '').trim(); }).length;
-      h += '<div class="okmsg">진행 중인 평가가 있습니다(' + esc(AX2.PHASES[d.p.phase]) + ', ' + n + '/8문항 작성). <div class="actions" style="margin-top:10px"><button class="btn sm" id="p2resume" type="button">이어서 진행</button><button class="btn sm ghost" id="p2drop" type="button">삭제</button></div></div>';
+      h += '<div class="okmsg">진행 중인 평가가 있습니다(' + n + '/' + AX2.ITEMS.length + '문항 작성). <div class="actions" style="margin-top:10px"><button class="btn sm" id="p2resume" type="button">이어서 진행</button><button class="btn sm ghost" id="p2drop" type="button">삭제</button></div></div>';
     }
     if (ph0) {
       h += '<form class="form" id="p2form" autocomplete="off" onsubmit="return false">' +
@@ -165,16 +165,16 @@
         '<label for="p2job">직무 <small>선택</small><input id="p2job" maxlength="30" placeholder="예: 기획·영업·행정 등" value="' + esc(S.p.job) + '"></label></div>' +
         (AIX.sample ? '<label class="chk" for="p2ai"><input id="p2ai" type="checkbox"' + (AIX.use ? ' checked' : '') + '>AI 채점 함께 사용 (제출 시 작성한 답안이 Claude로 전송되어 기준표로 채점되며, 규칙 채점과 평균합니다. 실명·연락처·고객사명·기밀은 쓰지 마세요.)</label>' : '') +
         '<div id="p2mine"></div><div class="err" id="p2err" hidden></div>' +
-        '<div class="actions"><button class="btn" id="p2start" type="button"' + (locked ? ' disabled' : '') + '>' + (ph0 === 'pre' ? '1차 평가 시작' : '2차 평가 시작') + '</button><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div></form>';
+        '<div class="actions"><button class="btn" id="p2start" type="button"' + (locked ? ' disabled' : '') + '>' + '평가 시작' + '</button><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div></form>';
     } else {
-      h += '<div class="okmsg">1차·2차 평가를 모두 마쳤습니다. 아래에서 결과와 점수 변화를 확인하세요.</div><div id="p2mine" style="margin-top:12px"></div><div class="actions"><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div>';
+      h += '<div class="okmsg">평가를 마쳤습니다. 아래에서 결과를 확인하세요.</div><div id="p2mine" style="margin-top:12px"></div><div class="actions"><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div>';
     }
     h += '<div class="box" style="margin-top:20px"><div class="lab">평가 안내</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
-      '<li><b>평가 횟수:</b> <b>1차와 2차, 두 번</b> 응시합니다. 두 번의 점수를 비교해 <b>점수 변화</b>를 결과로 알려 드립니다.</li>' +
-      '<li><b>문제 방식:</b> 실무 상황이 주어지고, 대부분 알맞은 것을 고르거나 순서를 정한 뒤 <b>그렇게 고른 이유를 짧게</b> 씁니다. 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</li>' +
-      '<li><b>진행 방법:</b> 8문항을 한 문항씩 풀며, 이전·다음 문항으로 오갈 수 있습니다. 작성 내용은 이 브라우저에 자동 저장되어, 중간에 나가도 홈에서 이어서 진행할 수 있습니다.</li>' +
-      '<li><b>결과:</b> 제출하면 바로 레벨(Lv.1~4)과 영역별 점수, 보완 방향이 나옵니다. 2차 제출 뒤에는 1차 대비 변화가 함께 나옵니다.</li>' +
-      periodHtml('pre', '1차 평가') + periodHtml('post1', '2차 평가') + '</ul></div>';
+      '<li><b>평가 횟수:</b> <b>1회</b> 응시합니다. 이 평가는 AI 결과물을 다루는 현재 수준을 확인합니다. 교육 전후의 변화는 AI 활용도 평가(1차·2차)에서 봅니다.</li>' +
+      '<li><b>문제 방식:</b> 업무 상황과 함께 <b>AI가 쓴 글이나 AI를 쓰는 사례</b>가 주어집니다. AI가 알 수 없는 말을 가려내고, 저작권·출처와 공정성 문제를 짚고, 개인정보를 점검하고, AI 사용 표시와 책임을 판단하고, 자료로 결론을 다시 판단합니다. 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</li>' +
+      '<li><b>진행 방법:</b> ' + AX2.ITEMS.length + '과제를 한 과제씩 풀며, 이전·다음 문항으로 오갈 수 있습니다. 작성 내용은 이 브라우저에 자동 저장되어, 중간에 나가도 홈에서 이어서 진행할 수 있습니다.</li>' +
+      '<li><b>결과:</b> 제출하면 바로 레벨(Lv.1~4)과 영역별 점수, 보완 방향이 나옵니다. 프롬프트 작성과 AI와의 대화는 AI 활용도 평가에서 봅니다.</li>' +
+      periodHtml('pre', '평가') + '</ul></div>';
     h += '<div class="box" style="margin-top:12px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
       '<li><b>레벨 기준:</b> ' + [1, 2, 3, 4].map(function (k) { return 'Lv.' + k + ' ' + esc(AX2.LV[k].name) + '(' + esc(AX2.LV[k].desc) + ')'; }).join(' / ') + '</li>' +
       '<li><b>복사·붙여넣기 제한:</b> 공정한 평가를 위해 답안 작성 칸과 문제 자료에서는 복사·붙여넣기가 막혀 있습니다. 직접 입력해 주세요.</li></ul></div>';
@@ -186,7 +186,7 @@
         if (pre && ph !== 'pre' && AX2.DOMAINS[pre.domain]) { dom.value = pre.domain; dom.disabled = true; dn.textContent = '1차 평가와 같은 도메인(' + AX2.DOMAINS[pre.domain].name + ')으로 진행됩니다.'; }
         else { dom.disabled = false; dn.textContent = '현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.'; }
       }
-      $('p2mine').innerHTML = mine.length ? '<div class="note">내 기록: ' + mine.map(function (r) { return '<button class="btn sm ghost" type="button" data-view="' + esc(r.phase) + '" style="margin:2px 4px 2px 0">' + esc(AX2.PHASES[r.phase]) + ' 결과 보기</button>'; }).join('') + '</div>' : '';
+      $('p2mine').innerHTML = mine.length ? '<div class="note">내 기록: ' + mine.map(function (r) { return '<button class="btn sm ghost" type="button" data-view="' + esc(r.phase) + '" style="margin:2px 4px 2px 0">' + esc(r.phase === 'pre' ? '평가' : AX2.PHASES[r.phase]) + ' 결과 보기</button>'; }).join('') + '</div>' : '';
     }
     upd();
     $('p2mine').addEventListener('click', function (e) { var b = e.target.closest('[data-view]'); if (!b) return; captureSetup(); S.res = { code: uid(), phase: b.getAttribute('data-view') }; go('result'); });
@@ -284,7 +284,7 @@
   function renderQuiz() {
     var list = items(), it = list[S.idx], tot = list.length, done = list.filter(ready).length, dd = !!it.panel;
     var scn = it.scn.replace(/오른쪽/g, '<span class="dw">오른쪽</span><span class="dn">아래</span>');
-    var h = '<div class="ws-top"><h1>업무 역량평가</h1><span class="tag">작성 내용은 이 브라우저에 자동 저장됩니다</span></div>' +
+    var h = '<div class="ws-top"><h1>AI 리터러시 평가</h1><span class="tag">작성 내용은 이 브라우저에 자동 저장됩니다</span></div>' +
       '<div class="ws nc">' +
       '<div class="wc"><h3>진행</h3><div class="count num"><b>' + (S.idx + 1) + '</b> / ' + tot + '</div>' +
       '<div class="bar" role="progressbar" aria-label="진행률" aria-valuemin="0" aria-valuemax="' + tot + '" aria-valuenow="' + done + '" style="margin-top:8px"><i style="width:' + (done / tot * 100) + '%"></i></div>' +
@@ -456,18 +456,18 @@
     var list, graded = {};
     if (SEC) {   /* 서버가 채점할 때 돌려준 판정 근거(rec.rev)로 그립니다 */
       var rv = rec.rev || {};
-      list = AX2.ITEMS.concat(AX2.LEGACY_ITEMS || []).filter(function (m) { return rv[m.id]; }).map(function (m) { var r = rv[m.id]; return { id: m.id, title: r.title, type: r.type, tier: r.tier, pickTask: r.pickTask, req: r.req, ex: r.ex }; });
+      list = AX2.ITEMS.concat(AX2.D_ITEMS || [], AX2.LEGACY_ITEMS || []).filter(function (m) { return rv[m.id]; }).map(function (m) { var r = rv[m.id]; return { id: m.id, title: r.title, type: r.type, tier: r.tier, pickTask: r.pickTask, req: r.req, ex: r.ex }; });
       list.forEach(function (it) { var r = rv[it.id]; graded[it.id] = { hits: r.hits, hitCount: r.hitCount, leak: r.leak, short: r.short, cap: r.cap, mine: r.mine }; });
     } else {
-      list = ((rec.ans || {}).D1 != null ? AX2.buildItems : (AX2.buildItemsLegacy || AX2.buildItems))(rec.domain, rec.pick || { key: '', custom: '' }, rec.code, rec.set || 'A');
+      list = ((rec.ans || {}).W1 != null ? AX2.buildItems : (rec.ans || {}).D1 != null ? (AX2.buildItemsD || AX2.buildItems) : (AX2.buildItemsLegacy || AX2.buildItems))(rec.domain, rec.pick || { key: '', custom: '' }, rec.code, rec.set || 'A');
       list.forEach(function (it) { graded[it.id] = AX2.grade(it, (rec.txt || {})[it.id]); });
     }
 
-    var h = '<p class="meta" style="margin:0">' + '업무 역량평가 · ' + esc(AX2.PHASES[S.res.phase]) + ' · ' + esc(dom.name) + (rec.org ? ' · ' + esc(rec.org) : '') + '</p>' +
-      '<h1 style="margin-top:6px">업무 역량평가 결과</h1>' +
-      '<div class="rtop"><div class="slab"><div><div class="big num">Lv.' + showLv + '</div></div><div><div class="lv">' + esc(lvName(showLv)) + (post ? ' (확정 레벨)' : ' (인식 레벨)') + '</div><p>종합 평균 ' + f2(sc.overall) + ' / 4.00 · ' + esc(AX2.LV[showLv].desc) + '</p></div></div>' +
+    var h = '<p class="meta" style="margin:0">' + 'AI 리터러시 평가' + (S.res.phase !== 'pre' ? ' · ' + esc(AX2.PHASES[S.res.phase]) : '') + ' · ' + esc(dom.name) + (rec.org ? ' · ' + esc(rec.org) : '') + '</p>' +
+      '<h1 style="margin-top:6px">AI 리터러시 평가 결과</h1>' +
+      '<div class="rtop"><div class="slab"><div><div class="big num">Lv.' + showLv + '</div></div><div><div class="lv">' + esc(lvName(showLv)) + (post ? ' (확정 레벨)' : '') + '</div><p>종합 평균 ' + f2(sc.overall) + ' / 4.00 · ' + esc(AX2.LV[showLv].desc) + '</p></div></div>' +
       '<div class="ladder">' + [4, 3, 2, 1].map(function (k) { return '<div class="step' + (k === showLv ? ' on' : '') + '"><b class="num">Lv.' + k + '</b><span class="t">' + esc(lvName(k)) + (k === showLv ? ' · 현재 단계' : '') + '</span><span class="rng"></span></div>'; }).join('') + '</div></div>';
-    if (sc.capped) h += '<div class="alert"><b>책임 있는 활용 우선 확인</b> — ' + (rec.flags && rec.flags.leak ? '개인정보가 담긴 자료를 그대로 쓰거나 제공하셨습니다. ' : ((rec.ans || {}).D3 != null ? '자료 선택(문항 D3)에서 개인정보 처리 판단이 부족합니다. ' : '입력 전 점검(문항 T2)이 부족합니다. ')) + '종합 레벨이 Lv.' + AX2.CFG.capAWhenLv1 + '로 제한되었습니다. 이름·연락처는 가명 처리하거나 지우고 제공하세요.</div>';
+    if (sc.capped) h += '<div class="alert"><b>책임 있는 활용 우선 확인</b> — ' + (rec.flags && rec.flags.leak ? '개인정보가 담긴 자료를 그대로 쓰거나 제공하셨습니다. ' : ((rec.ans || {}).W4 != null ? '입력 전 점검(과제 W4)에서 개인정보 처리 판단이 부족합니다. ' : (rec.ans || {}).D3 != null ? '자료 선택(문항 D3)에서 개인정보 처리 판단이 부족합니다. ' : '입력 전 점검(문항 T2)이 부족합니다. ')) + '종합 레벨이 Lv.' + AX2.CFG.capAWhenLv1 + '로 제한되었습니다. 이름·연락처는 가명 처리하거나 지우고 제공하세요.</div>';
     if (post) {
       var ev = d.evd;
       h += '<div class="aistat" style="display:block"><b>증빙 점수 ' + ev.count + ' / 4</b> — ' + ['E1 절감 시간', 'E2 검수 사례', 'E3 산출물', 'E4 확산'].map(function (n, i) { var ok = ev['E' + (i + 1)]; return '<span class="xev ' + (ok ? 'ok' : 'no') + '">' + n + (ok ? ' ✓' : ' ✕') + '</span>'; }).join('') +
@@ -482,7 +482,7 @@
         '<p style="margin-top:8px">· <b>취약 영역 개선</b>: 1차 최저 ' + (cmp.weak.length === 3 ? '(세 영역 동점)' : cmp.weak.map(function (k) { return '영역 ' + k; }).join(', ')) + ' → ' + (cmp.weakImproved ? '<b>개선됨</b>' : '<b>아직 개선 기준 미달</b>') + ' (영역 점수 +' + f2(AX2.CFG.growthDelta) + ' 이상 상승 또는 최저에서 벗어남)</p>' +
         (cmp.settled === null ? '' : '<p>· <b>정착</b>(1차·2차 모두 Lv.3 이상, 절감 시간 유지·증가): ' + (cmp.settled ? '<b>정착</b>' : '<b>확인 중</b>') + '</p>') + '</div>';
     }
-    h += '<div class="band" style="padding-bottom:0"><h2>영역별 점수</h2><p class="muted" style="margin-top:6px">영역 점수 = 해당 영역 문항 수준의 평균(문항 하나가 두 영역에 걸치기도 함). 세로선은 1차 점수입니다.</p><div class="grid2"><div class="bars">' +
+    h += '<div class="band" style="padding-bottom:0"><h2>영역별 점수</h2><p class="muted" style="margin-top:6px">영역 점수 = 해당 영역 문항 수준의 평균(문항 하나가 두 영역에 걸치기도 함).' + (pre ? ' 세로선은 1차 점수입니다.' : '') + '</p><div class="grid2"><div class="bars">' +
       ['A', 'B', 'C'].map(function (k) {
         var v = sc.area[k];
         return '<div class="br"><div class="h"><span>영역 ' + k + ' · ' + esc(AX2.AREAS[k]) + '</span><span class="num">' + f2(v) + (pre ? ' (1차 ' + f2(pre.sc.area[k]) + ')' : '') + '</span></div><div class="tr"><i style="width:' + ((v - 1) / 3 * 100) + '%"></i>' + (pre ? '<em style="left:' + ((pre.sc.area[k] - 1) / 3 * 100) + '%" title="1차"></em>' : '') + '</div></div>';

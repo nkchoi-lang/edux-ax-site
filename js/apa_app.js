@@ -12,7 +12,7 @@
   function esc(s) { return E.esc(s == null ? '' : s); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   var LVN = { 1: 'Lv.1 입문', 2: 'Lv.2 기초활용', 3: 'Lv.3 실무적용', 4: 'Lv.4 고도화·선도' };
-  var PHN = { pre: '사전', post: '사후', followup: '1개월 후' };
+  var PHN = { pre: '1차', post: '2차', followup: '3차(이전 기록)' };
   var STN = { entered: '입장', surveyed: '설문 완료', working: '진행 중', submitted: '제출 완료' };
   var LEVEL_OF = { L1: 'Lv.1 입문', L2: 'Lv.2 기초활용', L3: 'Lv.3 실무적용', L4: 'Lv.4 고도화·선도', REVIEW: '사람 검토 필요' };
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -296,17 +296,18 @@
       '<ul class="rules"><li><b>제한 시간 ' + min + '분</b>' + (lv ? ' (현재 확인된 레벨 ' + esc(LVN[lv]) + ' 기준)' : ' (레벨 정보가 없어 기본 시간)') + ' — 시간은 레벨에 따라 달라지며, [평가 시작]을 누르는 순간부터 서버에서 잽니다.</li>' +
       '<li>AI와 대화는 최대 ' + c.limits.maxMsgs + '회, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
-      '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다. 최대 ' + 3 + '회(사전·사후·1개월 후) 응시합니다.</li></ul></div>';
+      '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다. 1차·2차, 두 번 응시하며 과제는 문제은행(8개)에서 응시마다 다르게 출제됩니다.</li></ul></div>';
     if (ST.canStart) {
       h += '<form class="form" id="apaEntry" autocomplete="off" onsubmit="return false" style="margin-top:14px"><div class="box">' +
         '<div class="row"><label for="apaJob">내 직무(한 줄)</label><input id="apaJob" type="text" maxlength="100" placeholder="예: 교육 콘텐츠 기획" style="font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);color:var(--ink);box-sizing:border-box"></div>' +
         (adm ? '<div class="row" style="margin-top:10px"><label>관리자 시험 응시 옵션</label><div class="abar"><select id="apaAdmPh" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)">' +
           Object.keys(c.phases).map(function (k) { return '<option value="' + k + '"' + (k === nx ? ' selected' : '') + '>' + esc(c.phases[k]) + '</option>'; }).join('') + '</select>' +
+          '<select id="apaAdmTk" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">과제: 문제은행에서 무작위</option>' + (c.tasks || []).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.id + ' ' + t.title) + '</option>'; }).join('') + '</select>' +
           '<select id="apaAdmLv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="0">시간: 현재 레벨 기준</option>' +
           [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '">시간: ' + esc(LVN[n]) + ' (' + c.minutes[n] + '분)</option>'; }).join('') + '</select></div></div>' : '') +
         '<label class="chk" for="apaConsent" style="margin-top:12px"><input id="apaConsent" type="checkbox">입력한 대화와 결과물이 AI 서비스(외부 AI 모델)로 전달되어 응답·채점에 쓰이고, 응시 기록이 담당 관리자의 보관 저장소에 저장되는 것에 동의합니다. 개인정보·기밀은 입력하지 않겠습니다.</label>' +
         '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions" style="margin-top:14px"><button class="btn" type="submit" id="apaGo">다음: 설문으로</button></div></div></form>';
-    } else h += '<p class="note" style="margin-top:14px">응시 가능한 횟수(3회)를 모두 사용했습니다.</p>';
+    } else h += '<p class="note" style="margin-top:14px">1차·2차 응시를 모두 마쳤습니다.</p>';
     h += pastList();
     root().innerHTML = h; bindHome(); bindPdf();
     var f = $('apaEntry');
@@ -317,7 +318,7 @@
       if (!$('apaConsent').checked) { err.textContent = '안내 사항에 동의해 주세요.'; err.hidden = false; return; }
       $('apaGo').disabled = true;
       if (adm) { ADM.phase = $('apaAdmPh').value; ADM.level = parseInt($('apaAdmLv').value, 10) || 0; }
-      var r = await A('apaStart', { job: job, consent: true, phase: adm ? ADM.phase : undefined });
+      var r = await A('apaStart', { job: job, consent: true, phase: adm ? ADM.phase : undefined, tid: adm ? ($('apaAdmTk').value || undefined) : undefined });
       if (!r.ok) { err.textContent = r.error; err.hidden = false; $('apaGo').disabled = false; return; }
       setState(r); route();
     };
@@ -325,7 +326,7 @@
 
   function viewSurvey() {
     VIEW = 'survey';
-    var h = head('AI 활용도 평가 · 사전 설문', '점수에는 반영되지 않는 참고용 설문입니다. 솔직하게 답해 주세요.');
+    var h = head('AI 활용도 평가 · 시작 전 설문', '점수에는 반영되지 않는 참고용 설문입니다. 솔직하게 답해 주세요.');
     h += '<form id="apaSv" onsubmit="return false">' + ST.cfg.survey.map(function (q) {
       return '<fieldset class="q" style="border:1px solid var(--line)"><legend style="font-weight:700;padding:0 6px">' + esc(q.id + '. ' + q.t) + (q.multi ? ' <small>(여러 개 선택)</small>' : '') + '</legend><div class="aopts">' +
         q.o.map(function (o) { return '<label class="pick"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="' + q.id + '" value="' + esc(o) + '"><span><b>' + esc(o) + '</b></span></label>'; }).join('') + '</div></fieldset>';
@@ -716,6 +717,8 @@
     init: function (edux) { E = edux; },
     open: open,
     homeStatus: homeStatus,
-    adminOpen: adminOpen
+    adminOpen: adminOpen,
+    /* 관리자 성과 화면용: 전체 기록 내보내기 행(첫 줄 = 머리글) */
+    exportRows: function () { return A('apaAdminExport'); }
   };
 })();

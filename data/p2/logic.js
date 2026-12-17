@@ -13,9 +13,10 @@ AX2.levelOf = function (m) {
 /* ans: {문항ID: 수준(1~4)} — AX2.ITEMS의 모든 문항이 있어야 함. flags: {leak:true}(자료 속 개인정보를 그대로 입력) */
 AX2.score = function (ans, flags) {
   var byArea = {A: [], B: [], C: []}, all = [], sub = {}, cnt = {}, picks = {1: 0, 2: 0, 3: 0, 4: 0};
-  /* 현재 문항(D1~D8) 기록이 아니면 이전 문항(T/P/Z) 기록으로 계산 */
-  var cur = AX2.ITEMS.every(function (it) { return ans[it.id] != null; });
-  var set = cur ? AX2.ITEMS : (AX2.LEGACY_ITEMS || AX2.ITEMS);
+  /* 현재 문항(W1~W6) → 이전 D1~D8 → 이전 T/P/Z 순으로, 답이 모두 있는 문항 묶음으로 계산 */
+  function full(s) { return !!s && s.every(function (it) { return ans[it.id] != null; }); }
+  var set = full(AX2.ITEMS) ? AX2.ITEMS : full(AX2.D_ITEMS) ? AX2.D_ITEMS : full(AX2.LEGACY_ITEMS) ? AX2.LEGACY_ITEMS : AX2.ITEMS;
+  var riskKey = set === AX2.ITEMS ? (AX2.RISK_ID || 'D3') : set === AX2.D_ITEMS ? 'D3' : 'T2';
   set.forEach(function (it) {
     var v = +ans[it.id];
     all.push(v); picks[v]++;
@@ -25,7 +26,7 @@ AX2.score = function (ans, flags) {
   Object.keys(sub).forEach(function (k) { sub[k] = sub[k] / cnt[k]; });
   var area = {A: AX2.mean(byArea.A), B: AX2.mean(byArea.B), C: AX2.mean(byArea.C)};
   var overall = AX2.mean(all), level = AX2.levelOf(overall);
-  var riskA = (+ans[cur ? 'D3' : 'T2'] === 1) || !!(flags && flags.leak), capped = false;
+  var riskA = (+ans[riskKey] === 1) || !!(flags && flags.leak), capped = false;
   if (riskA && level > AX2.CFG.capAWhenLv1) { level = AX2.CFG.capAWhenLv1; capped = true; }
   return {area: area, overall: overall, level: level, capped: capped, riskA: riskA, sub: sub, picks: picks};
 };

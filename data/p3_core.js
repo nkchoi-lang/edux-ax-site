@@ -162,4 +162,88 @@
         review: AX3.reviewAsset({ title: a.title, category: a.category, content: a.content }), status: 'approved', demo: true };
     });
   };
+
+  /* ---------- AI 활용도 평가 1차·2차 집계 (관리자 성과 화면용) ----------
+   * 입력은 관리자 내보내기(apaAdminExport)의 행 배열(첫 줄 = 머리글). 채점이 끝난 제출만 씁니다.
+   * 결과 점수는 100점 만점, 항목(C1~D3)은 0~3점입니다. 이전 3차 기록은 집계에서 뺍니다. */
+  AX3.APA_ITEMS = [['C1', '핵심 전달'], ['C2', '대상 맞춤'], ['C3', '구체성·고유성'], ['C4', '정확성'], ['D1', '통일감·위계'], ['D2', '정리·분량'], ['D3', '마감 완성도']];
+  AX3.APA_KS = [['K1', '목적·대상 설정'], ['K2', '본인 정보 제공'], ['K3', '기획 선행'], ['K4', '형식 선택'], ['K5', '구체적 개선 요청'], ['K6', '검증·편집']];
+  /* 설문 Q3(AI 덕분에 줄어든 주당 업무 시간)의 선택지 → 시간(중간값) */
+  AX3.APA_Q3 = { '없음': 0, '1시간 미만': 0.5, '1~3시간': 2, '3~5시간': 4, '5시간 이상': 6 };
+  function apaNum(v) { var n = parseFloat(String(v == null ? '' : v).replace(/^'/, '')); return isFinite(n) ? n : null; }
+  AX3.apaPeople = function (rows) {
+    if (!rows || rows.length < 2) return [];
+    var H = {}; rows[0].forEach(function (h, i) { H[h] = i; });
+    var by = {}, order = [];
+    rows.slice(1).forEach(function (r) {
+      var g = function (k) { var v = r[H[k]]; return v == null ? '' : v; };
+      var ph = { '1차': 'pre', '2차': 'post' }[g('시점')], rs = apaNum(g('결과점수'));
+      if (!ph || g('상태') !== 'submitted' || rs == null) return;
+      var m = /Lv\.(\d)/.exec(String(g('레벨')));
+      var a = { aid: g('응시번호'), rs: rs, bs: apaNum(g('기본값점수')), av: apaNum(g('부가가치')), lv: m ? +m[1] : 3, mg: String(g('방식등급')), items: {}, ks: {}, q3: AX3.APA_Q3[String(g('Q3'))] };
+      AX3.APA_ITEMS.forEach(function (x) { a.items[x[0]] = apaNum(g(x[0])); });
+      AX3.APA_KS.forEach(function (x) { a.ks[x[0]] = apaNum(g(x[0])) === 1 ? 1 : 0; });
+      var uid = String(g('ID'));
+      if (!by[uid]) { by[uid] = { uid: uid, name: String(g('이름')), cust: String(g('고객사')), job: String(g('직무')), pre: null, post: null }; order.push(uid); }
+      by[uid][ph] = a; by[uid].job = String(g('직무')) || by[uid].job;
+    });
+    return order.map(function (k) { return by[k]; });
+  };
+  function mean(a) { a = a.filter(function (x) { return x != null && isFinite(x); }); return a.length ? a.reduce(function (s, x) { return s + x; }, 0) / a.length : 0; }
+  AX3.apaAgg = function (list, minN) {
+    var P = list.filter(function (p) { return p.pre && p.post; }), n = P.length, o = { total: list.length, n: n, hidden: n < (minN || 5) };
+    var pick = function (f, ph) { return P.map(function (p) { return f(p[ph]); }); };
+    o.postRate = list.length ? n / list.length : 0;
+    o.rs = { pre: mean(pick(function (a) { return a.rs; }, 'pre')), post: mean(pick(function (a) { return a.rs; }, 'post')) };
+    o.delta = o.rs.post - o.rs.pre;
+    o.av = { pre: mean(pick(function (a) { return a.av; }, 'pre')), post: mean(pick(function (a) { return a.av; }, 'post')) };
+    o.lv = { pre: [0, 0, 0, 0], post: [0, 0, 0, 0] };
+    P.forEach(function (p) { ['pre', 'post'].forEach(function (ph) { o.lv[ph][Math.max(1, Math.min(4, p[ph].lv)) - 1]++; }); });
+    var r3 = function (ph) { return n ? (o.lv[ph][2] + o.lv[ph][3]) / n : 0; };
+    o.lv3 = { pre: r3('pre'), post: r3('post') };
+    o.items = {}; AX3.APA_ITEMS.forEach(function (x) { o.items[x[0]] = { pre: mean(pick(function (a) { return a.items[x[0]]; }, 'pre')), post: mean(pick(function (a) { return a.items[x[0]]; }, 'post')) }; });
+    o.ks = {}; AX3.APA_KS.forEach(function (x) { o.ks[x[0]] = { pre: mean(pick(function (a) { return a.ks[x[0]]; }, 'pre')), post: mean(pick(function (a) { return a.ks[x[0]]; }, 'post')) }; });
+    var kc = function (a) { return AX3.APA_KS.reduce(function (s, x) { return s + a.ks[x[0]]; }, 0); };
+    o.kAvg = { pre: mean(pick(kc, 'pre')), post: mean(pick(kc, 'post')) };
+    o.growth = n ? P.filter(function (p) { return p.post.rs - p.pre.rs >= 5; }).length / n : 0;
+    o.down = n ? P.filter(function (p) { return p.post.rs - p.pre.rs <= -5; }).length / n : 0;
+    o.aboveAi = n ? P.filter(function (p) { return p.post.av != null && p.post.av > 0; }).length / n : 0;
+    o.settle = n ? P.filter(function (p) { return p.pre.lv >= 3 && p.post.lv >= 3; }).length / n : 0;
+    /* 월 절감 시간: 설문 Q3(주당 줄어든 시간)이 1차보다 2차에 늘어난 만큼만 인정(음수는 0) × 월 환산 4.345주 */
+    var sv = P.filter(function (p) { return p.pre.q3 != null && p.post.q3 != null; });
+    o.saving = { n: sv.length, mean: sv.length ? mean(sv.map(function (p) { return Math.max(0, p.post.q3 - p.pre.q3) * 4.345; })) : 0 };
+    return o;
+  };
+  /* people → {all, byCust:{고객사:집계}, people} */
+  AX3.apaStats = function (people, minN) {
+    var out = { all: AX3.apaAgg(people, minN), byCust: {}, people: people }, g = {};
+    people.forEach(function (p) { var k = p.cust || ''; (g[k] = g[k] || []).push(p); });
+    Object.keys(g).forEach(function (k) { out.byCust[k] = AX3.apaAgg(g[k], minN); });
+    return out;
+  };
+
+  /* 가상 30명(고객사 4곳)의 AI 활용도 1차·2차 기록 — 내보내기와 같은 모양의 행으로 만듭니다(의미 없는 가상 값). */
+  AX3.demoApaRows = function () {
+    var r = mulberry32(20261217), H = ['응시번호', '고객사', '이름', 'ID', '시점', '직무', '상태', '시작', '제출', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', '채점기준버전', '채점자']
+      .concat(AX3.APA_ITEMS.map(function (x) { return x[0]; }), AX3.APA_ITEMS.map(function (x) { return '기본값_' + x[0]; }), AX3.APA_KS.map(function (x) { return x[0]; }), ['결과점수', '기본값점수', '부가가치', '결과등급', '방식등급', '레벨']);
+    var rows = [H], Q3 = Object.keys(AX3.APA_Q3);
+    var PLAN = [{ c: '가상 기획·마케팅', n: 9, base: 1.85, gain: 0.8 }, { c: '가상 영업·고객응대', n: 7, base: 1.45, gain: 0.7 }, { c: '가상 경영지원·운영', n: 7, base: 1.55, gain: 0.55 }, { c: '가상 공공·행정', n: 7, base: 1.65, gain: 0.7 }];
+    var LVN = ['', 'Lv.1 입문', 'Lv.2 기초활용', 'Lv.3 실무적용', 'Lv.4 고도화·선도'], cl = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+    PLAN.forEach(function (p) {
+      for (var i = 1; i <= p.n; i++) {
+        var uid = 'demo-' + p.c + '-' + i, ability = p.base + (r() - 0.5) * 0.9, gain = p.gain + (r() - 0.5) * 0.6, q3a = Math.floor(r() * 2);
+        ['pre', 'post'].forEach(function (ph, pi) {
+          var a = ability + (pi ? gain : 0), it = AX3.APA_ITEMS.map(function () { return cl(Math.round(a + (r() - 0.5) * 1.2), 0, 3); }), bt = AX3.APA_ITEMS.map(function () { return cl(Math.round(1.2 + (r() - 0.5) * 1.2), 0, 3); });
+          var sc = function (v) { var c = v.slice(0, 4).reduce(function (s, x) { return s + x; }, 0), d = v.slice(4).reduce(function (s, x) { return s + x; }, 0); return Math.round(((c / 12) * 70 + (d / 9) * 30) * 10) / 10; };
+          var rs = sc(it), bs = sc(bt), av = Math.round((rs - bs) * 10) / 10;
+          var ks = AX3.APA_KS.map(function () { return r() < cl(0.25 + a * 0.22, 0.05, 0.95) ? 1 : 0; }), kc = ks.reduce(function (s, x) { return s + x; }, 0), mg = kc >= 4 ? '상' : kc >= 3 ? '중' : '하';
+          var lv = rs >= 80 && av >= 10 && mg !== '하' && it[2] === 3 ? 4 : rs >= 70 ? 3 : rs >= 40 ? 2 : 1;
+          var q3 = Q3[cl(q3a + (pi ? 1 + Math.floor(r() * 2) : 0) + Math.floor(r() * 2), 0, 4)];
+          rows.push(['demo-' + uid + '-' + ph, p.c, '가상 응시자 ' + uid.slice(5), uid, pi ? '2차' : '1차', '가상 직무', 'submitted', '', '', '', '', q3, '', '', '', 'demo', 'AI']
+            .concat(it, bt, ks, [rs, bs, av, '', mg, LVN[lv]]));
+        });
+      }
+    });
+    return rows;
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

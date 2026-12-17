@@ -3,7 +3,7 @@
   var E = null, CU = [], MB = [], ME = '', msg = '', SC = null;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return E.esc(s == null ? '' : s); }
-  var SN = { basic: '기본 진단', p2: '업무 역량평가', apa: 'AI 활용도 평가' };   /* 실무 자산 제출은 제공 중단(숨김) */
+  var SN = { basic: '기본 진단', p2: 'AI 리터러시 평가', apa: 'AI 활용도 평가' };   /* 실무 자산 제출은 제공 중단(숨김) */
   function stepsText(s) { return Object.keys(SN).filter(function (k) { return s && s[k]; }).map(function (k) { return SN[k]; }).join(' · '); }
   function link(code) { var u = location.href.split('#')[0].split('?')[0]; return u + '?c=' + encodeURIComponent(code); }
   function rng(w, n) {   /* '2026-12-17' → '2026-12-17 ~ 2026-12-21 (5일간)' */
@@ -34,12 +34,12 @@
     var el = $('adMgmt'); if (!el) return;
     var ed = CU.filter(function (c) { return c.code === editCode; })[0] || { code: '', name: '', steps: { basic: true, p2: true, asset: false, apa: true }, active: true };
     var sc = SC || { days: 5, pre: { date: '' }, post1: { date: '' } };
-    var h = (msg ? '<div class="okmsg" style="margin:0 0 14px">' + esc(msg) + '</div>' : '') + '<h2 style="font-size:20px">업무 역량평가 일정</h2>' +
-      '<p class="note">응시 기간은 <b>시작일부터 ' + (sc.days || 5) + '일간 고정</b>입니다. 기간이 시작되기 전과 끝난 뒤에는 새로 응시를 시작할 수 없습니다(이미 풀고 있던 응시는 제출 가능, 저장된 결과 보기는 계속 가능, 관리자 계정은 제한 없음). 1차 시작일을 비워 두면 배포일이 적용되고, <b>2차는 시작일을 지정해야 응시할 수 있습니다</b>(비우면 2차는 닫힘).</p>' +
+    var h = (msg ? '<div class="okmsg" style="margin:0 0 14px">' + esc(msg) + '</div>' : '') + '<h2 style="font-size:20px">AI 리터러시 평가 일정</h2>' +
+      '<p class="note">응시 기간은 <b>시작일부터 ' + (sc.days || 5) + '일간 고정</b>입니다. 기간이 시작되기 전과 끝난 뒤에는 새로 응시를 시작할 수 없습니다(이미 풀고 있던 응시는 제출 가능, 저장된 결과 보기는 계속 가능, 관리자 계정은 제한 없음). 시작일을 비워 두면 배포일이 적용됩니다. 이 평가는 1회만 응시합니다.</p>' +
       '<div class="box"><div class="row">' +
-      '<label for="scPre">1차 평가 시작일 <small>비우면 배포일(2026-12-17)</small><input id="scPre" type="date" value="' + esc(sc.pre.date || '') + '"></label>' +
-      '<label for="scPost">2차 평가 시작일 <small>비우면 2차 응시 불가</small><input id="scPost" type="date" value="' + esc(sc.post1.date || '') + '"></label></div>' +
-      '<div class="note" id="scRange" style="margin:4px 0 0">1차 평가 기간: ' + esc(rng(sc.pre, sc.days)) + ' · 2차 평가 기간: ' + esc(rng(sc.post1, sc.days)) + '</div>' +
+      '<label for="scPre">평가 시작일 <small>비우면 배포일(2026-12-17)</small><input id="scPre" type="date" value="' + esc(sc.pre.date || '') + '"></label>' +
+      '<input id="scPost" type="hidden" value=""></div>' +
+      '<div class="note" id="scRange" style="margin:4px 0 0">평가 기간: ' + esc(rng(sc.pre, sc.days)) + '</div>' +
       '<div class="err" id="scErr" hidden></div>' +
       '<div class="actions"><button class="btn sm" type="button" id="scSave">일정 저장</button></div></div>' +
       '<h2 style="font-size:20px;margin-top:32px">고객사 관리</h2>' +
@@ -54,7 +54,7 @@
       '<div class="row"><label for="cuCode">코드 <small>영문 소문자·숫자·-·_ 2~20자, 링크에 사용</small><input id="cuCode" maxlength="20" value="' + esc(ed.code) + '"' + (editCode ? ' readonly' : '') + '></label>' +
       '<label for="cuName">이름<input id="cuName" maxlength="30" value="' + esc(ed.name) + '"></label></div>' +
       '<div style="display:grid;gap:6px;margin:8px 0">' + Object.keys(SN).map(function (k, i) {
-        return '<label class="chk" for="cu_' + k + '"><input id="cu_' + k + '" type="checkbox"' + (ed.steps[k] ? ' checked' : '') + '>STEP ' + (i + 1) + ' · ' + SN[k] + '</label>';
+        return '<label class="chk" for="cu_' + k + '"><input id="cu_' + k + '" type="checkbox"' + (ed.steps[k] ? ' checked' : '') + '>' + SN[k] + '</label>';
       }).join('') + '<label class="chk" for="cuOn"><input id="cuOn" type="checkbox"' + (ed.active ? ' checked' : '') + '>이용 중 (해제하면 이 고객사 회원은 로그인·가입할 수 없습니다)</label></div>' +
       '<div class="err" id="cuErr" hidden></div>' +
       '<div class="actions"><button class="btn sm" type="button" id="cuSave">' + (editCode ? '수정 저장' : '고객사 추가') + '</button>' + (editCode ? '<button class="btn sm ghost" type="button" id="cuCancel">취소</button>' : '') + '</div></div></form>' +
@@ -93,7 +93,7 @@
         b.disabled = false;
         if (!(rs && rs.ok)) { se.textContent = (rs && rs.error) || '저장하지 못했습니다.'; se.hidden = false; return; }
         SC = rs.sched; if (window.EDUXP2 && EDUXP2.setSched) EDUXP2.setSched(rs.sched);
-        msg = '평가 일정을 저장했습니다. 1차 평가 기간: ' + rng(SC.pre, SC.days) + ' · ' + (SC.post1.date ? '2차 평가 기간: ' + rng(SC.post1, SC.days) + '.' : '2차 평가 시작일이 비어 있어 2차는 아직 닫혀 있습니다.'); render(); return;
+        msg = '평가 일정을 저장했습니다. 평가 기간: ' + rng(SC.pre, SC.days) + '.'; render(); return;
       }
       if (b.id === 'cuSave') {
         var er = $('cuErr'); er.hidden = true;
