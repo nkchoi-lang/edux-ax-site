@@ -152,8 +152,7 @@
     if (d && (!d.p || d.p.code !== uid())) d = null;
     var ph0 = nextPhase(mine), due0 = ph0 === 'post1' ? dueAt(mine) : 0, locked = !!ph0 && winState(ph0) !== 'open';
     var h = '<h1>업무 역량평가</h1>' +
-      '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>' +
-      '<p class="lead">평가는 <b>1차와 2차, 두 번</b> 응시합니다. 응시할 때마다 문제은행에서 문항이 무작위로 나오고, 2차에는 1차와 다른 문항이 나옵니다. 두 번의 점수를 비교해 <b>점수 변화</b>를 결과로 알려 드립니다.</p>';
+      '<p class="lead">AI를 실제 업무에서 얼마나 잘 쓰는지 <b>직접 써서</b> 확인합니다. 맡길 일 가리기, 접근 방식 고르기, 줄 자료 고르기, 결과 믿을지 확인할지 가르기, 결과 개선, 자동화 설계, 책임·절차, 종합 판단까지 <b>AI를 쓸 때의 판단</b> 8문항입니다(약 20~25분). 대부분 고르거나 순서를 정하고 이유를 짧게 쓰는 방식이며, 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</p>';
     if (d) {
       var n = Object.keys(d.txt || {}).filter(function (k) { return (d.txt[k] || '').trim(); }).length;
       h += '<div class="okmsg">진행 중인 평가가 있습니다(' + esc(AX2.PHASES[d.p.phase]) + ', ' + n + '/8문항 작성). <div class="actions" style="margin-top:10px"><button class="btn sm" id="p2resume" type="button">이어서 진행</button><button class="btn sm ghost" id="p2drop" type="button">삭제</button></div></div>';
@@ -170,8 +169,12 @@
     } else {
       h += '<div class="okmsg">1차·2차 평가를 모두 마쳤습니다. 아래에서 결과와 점수 변화를 확인하세요.</div><div id="p2mine" style="margin-top:12px"></div><div class="actions"><button class="btn ghost" id="p2home" type="button">← 홈으로</button></div>';
     }
-    h += '<div class="box" style="margin-top:20px"><div class="lab">평가 일정 안내</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' + periodHtml('pre', '1차 평가') + periodHtml('post1', '2차 평가') + '</ul>' +
-      (locked ? '<div class="alert" style="margin-top:10px">' + blockMsg(ph0) + '</div>' : '') + '</div>';
+    h += '<div class="box" style="margin-top:20px"><div class="lab">평가 안내</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
+      '<li><b>평가 횟수:</b> <b>1차와 2차, 두 번</b> 응시합니다. 두 번의 점수를 비교해 <b>점수 변화</b>를 결과로 알려 드립니다.</li>' +
+      '<li><b>문제 방식:</b> 실무 상황이 주어지고, 대부분 알맞은 것을 고르거나 순서를 정한 뒤 <b>그렇게 고른 이유를 짧게</b> 씁니다. 선택과 이유가 서로 맞는지를 기준표로 평가합니다.</li>' +
+      '<li><b>진행 방법:</b> 8문항을 한 문항씩 풀며, 이전·다음 문항으로 오갈 수 있습니다. 작성 내용은 이 브라우저에 자동 저장되어, 중간에 나가도 홈에서 이어서 진행할 수 있습니다.</li>' +
+      '<li><b>결과:</b> 제출하면 바로 레벨(Lv.1~4)과 영역별 점수, 보완 방향이 나옵니다. 2차 제출 뒤에는 1차 대비 변화가 함께 나옵니다.</li>' +
+      periodHtml('pre', '1차 평가') + periodHtml('post1', '2차 평가') + '</ul></div>';
     h += '<div class="box" style="margin-top:12px"><div class="lab">참고사항</div><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">' +
       '<li><b>레벨 기준:</b> ' + [1, 2, 3, 4].map(function (k) { return 'Lv.' + k + ' ' + esc(AX2.LV[k].name) + '(' + esc(AX2.LV[k].desc) + ')'; }).join(' / ') + '</li>' +
       '<li><b>복사·붙여넣기 제한:</b> 공정한 평가를 위해 답안 작성 칸과 문제 자료에서는 복사·붙여넣기가 막혀 있습니다. 직접 입력해 주세요.</li></ul></div>';
