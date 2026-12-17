@@ -41,7 +41,7 @@
     var my = ++loadSeq, r;
     try { r = await AXAuth.p2Items(S.p.domain, S.pick, S.p.phase, S.p.set); } catch (e) { r = null; }
     if (!r || !r.ok) { E.toast((r && r.error) || '문항을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return false; }
-    if (my === loadSeq) { S.items = r.items; S.p.set = r.set || S.p.set; }      /* 더 최근 요청이 있으면 이전 응답은 버림 */
+    if (my === loadSeq) { S.items = r.items; S.p.set = r.set || S.p.set; S.aiOn = !!r.ai; }      /* 더 최근 요청이 있으면 이전 응답은 버림 */
     return true;
   }
   function lvChip(lv) { return '<span class="lvc l' + lv + '">Lv.' + lv + '</span>'; }
@@ -292,6 +292,7 @@
       '<div class="tags" style="margin:6px 0 12px"><span class="tag t">난이도 ' + it.tier + '/5 · ' + esc(tierName(it.tier)) + '</span><span class="tag p">' + esc(AX2.TYPES[it.type]) + '</span></div>' +
       '<div class="goal"><small>작성 목표</small><ul>' + it.goals.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' +
       (AIX.sample && AIX.use && S.idx === 0 ? '<div class="note" style="margin-top:10px">제출하면 작성한 답안이 AI 채점을 위해 Claude로 전송됩니다. 실명·연락처·회사명·비밀 정보는 쓰지 마세요.</div>' : '') +
+      (SEC && S.aiOn && S.idx === 0 ? '<div class="note" style="margin-top:10px">제출하면 이유·서술을 쓴 문항의 답안이 AI 채점을 위해 외부 AI 서비스로 전송되어 규칙 채점과 함께 반영됩니다(이름·연락처는 보내지 않습니다). 실명·연락처·회사명·비밀 정보는 쓰지 마세요.</div>' : '') +
       '<p class="hint">' + (it.form ? '정답이 하나로 정해져 있지 않은 문항도 있습니다. 선택과 이유가 서로 맞는지를 봅니다.' : '길게 쓰기보다 목표 항목이 빠짐없이 들어가도록 쓰세요.') + '</p>' +
       '<div style="margin-top:auto;padding-top:12px"><button class="btn sm ghost" id="p2exit" type="button">저장하고 홈으로</button></div></div>' +
       '<div class="wc"><div class="sit"><small>문항 ' + (S.idx + 1) + ' · ' + esc(it.title) + '</small><span id="p2scn">' + scn + '</span></div>' +
@@ -427,7 +428,7 @@
       }
       ans = gr.ans; flags = gr.flags; rev = gr.rev;
     } else list.forEach(function (it) { var g = AX2.grade(it, S.txt[it.id]); rules[it.id] = g; ans[it.id] = g.level; if (g.leak) flags.leak = true; });
-    var ai = null;
+    var ai = (SEC && gr && gr.ai) ? gr.ai : null;   /* 서버 모드: 서버가 AI 채점을 켠 경우에만 근거가 옵니다 */
     if (!SEC && AIX.sample && AIX.use && list.some(function (it) { return it.type !== 'S'; })) {
       $root.innerHTML = '<div class="aistat"><span class="spin"></span><span id="p2aip">AI 채점 중… 답안을 평가 기준표에 따라 채점하고 있습니다.</span></div>';
       try {
@@ -493,7 +494,7 @@
       return '<div class="rs" style="grid-template-columns:150px minmax(0,1fr)"><div class="when">' + k + '<small>' + esc(r.name) + '</small></div><div><p class="do"><b>현재 평균 ' + f2(sc.sub[k]) + ' (Lv.' + cur + ')</b></p><p class="do">' + (cur >= 4 ? '이미 최고 수준입니다. 팀에 공유해 보세요: ' : '다음 단계 Lv.' + nx + ' 행동: ') + esc(r.lv[nx]) + '</p></div></div>';
     }).join('') + '</div></div>';
 
-    var aiNote = rec.ai ? (rec.ai.used ? '<div class="aistat">AI 채점이 함께 반영되었습니다(T3 오류 찾기는 정답 기준 규칙 채점).' + (rec.ai.failed && rec.ai.failed.length ? ' 일부 문항(' + rec.ai.failed.map(esc).join(', ') + ')은 AI 채점을 받지 못해 규칙 채점만 적용되었습니다.' : '') + '</div>' : '<div class="aistat">AI 채점을 사용하지 못해(동의 거부·호출 제한·오류) 규칙 채점만 적용되었습니다.</div>') : '';
+    var aiNote = rec.ai ? (rec.ai.used ? '<div class="aistat">AI 채점이 함께 반영되었습니다(' + (SEC ? '이유·서술을 쓰지 않는 문항은 규칙 채점' : 'T3 오류 찾기는 정답 기준 규칙 채점') + ').' + (rec.ai.failed && rec.ai.failed.length ? ' 일부 문항(' + rec.ai.failed.map(esc).join(', ') + ')은 AI 채점을 받지 못해 규칙 채점만 적용되었습니다.' : '') + '</div>' : '<div class="aistat">AI 채점을 사용하지 못해(동의 거부·호출 제한·오류) 규칙 채점만 적용되었습니다.</div>') : '';
     h += '<div class="band" style="padding-bottom:0"><h2>문항별 평가</h2>' + aiNote + '<p class="muted" style="margin-top:6px">펼치면 평가 요소 충족 여부, 내 답안, 모범 예시를 볼 수 있습니다. 규칙 채점은 키워드 기반이라 표현이 달라 놓친 요소가 있을 수 있습니다.</p>' + list.map(function (it) {
       var g = graded[it.id], a = (rec.ai && rec.ai.items) ? rec.ai.items[it.id] : null, fin = rec.ans[it.id];
       return '<details class="qd"><summary><span class="n num">' + it.id + '</span><span class="w">' + esc(it.title) + '<small>' + esc(AX2.TYPES[it.type]) + ' · ' + it.tier + '단계 ' + esc(tierName(it.tier)) + '</small></span><span class="s">' + lvChip(fin) + (g.leak ? ' <span class="xev no">' + (it.type === 'S' ? '개인정보 자료를 그대로 제공' : '개인정보 그대로 입력') + '</span>' : '') + '</span></summary><div class="mcres">' +
