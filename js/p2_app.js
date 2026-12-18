@@ -160,7 +160,7 @@
     if (ph0) {
       h += '<form class="form" id="p2form" autocomplete="off" onsubmit="return false">' +
         '<div class="row">' +
-        '<label for="p2domain">내 업무 도메인 <small>필수</small><select id="p2domain">' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (S.p.domain === k ? ' selected' : '') + '>' + AX2.DOMAINS[k].name + '</option>'; }).join('') + '</select><small id="p2dnote">현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.</small></label></div>' +
+        '<label for="p2domain">내 업무 도메인 <small>필수</small><select id="p2domain">' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (S.p.domain === k ? ' selected' : '') + '>' + AX2.DOMAINS[k].name + '</option>'; }).join('') + '</select><small id="p2dnote">도메인은 결과 화면에 함께 표시됩니다. 문항 내용은 모든 도메인이 같습니다.</small></label></div>' +
         '<div class="row"><label for="p2org">소속 <small>선택</small><input id="p2org" maxlength="30" placeholder="예: 가상기획팀" value="' + esc(S.p.org) + '"></label>' +
         '<label for="p2job">직무 <small>선택</small><input id="p2job" maxlength="30" placeholder="예: 기획·영업·행정 등" value="' + esc(S.p.job) + '"></label></div>' +
         (AIX.sample ? '<label class="chk" for="p2ai"><input id="p2ai" type="checkbox"' + (AIX.use ? ' checked' : '') + '>AI 채점 함께 사용 (제출 시 작성한 답안이 Claude로 전송되어 기준표로 채점되며, 규칙 채점과 평균합니다. 실명·연락처·고객사명·기밀은 쓰지 마세요.)</label>' : '') +
@@ -184,7 +184,7 @@
       var pre = mine.filter(function (r) { return r.phase === 'pre'; })[0];
       if (dom) {
         if (pre && ph !== 'pre' && AX2.DOMAINS[pre.domain]) { dom.value = pre.domain; dom.disabled = true; dn.textContent = '1차 평가와 같은 도메인(' + AX2.DOMAINS[pre.domain].name + ')으로 진행됩니다.'; }
-        else { dom.disabled = false; dn.textContent = '현재 문항은 모든 도메인이 같습니다. 업무별 문항은 추후 배분됩니다.'; }
+        else { dom.disabled = false; dn.textContent = '도메인은 결과 화면에 함께 표시됩니다. 문항 내용은 모든 도메인이 같습니다.'; }
       }
       $('p2mine').innerHTML = mine.length ? '<div class="note">내 기록: ' + mine.map(function (r) { return '<button class="btn sm ghost" type="button" data-view="' + esc(r.phase) + '" style="margin:2px 4px 2px 0">' + esc(r.phase === 'pre' ? '평가' : AX2.PHASES[r.phase]) + ' 결과 보기</button>'; }).join('') + '</div>' : '';
     }

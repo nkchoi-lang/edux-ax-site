@@ -104,11 +104,11 @@
     var cs = (window.EDUXADM ? EDUXADM.customers() : []);
     return '<label for="adCust">고객사<select id="adCust"><option value="all">전체</option>' + cs.map(function (c) { return '<option value="' + esc(c.code) + '">' + esc(c.name) + '</option>'; }).join('') + '<option value="_none">(고객사 없음)</option></select>' + (cs.length ? '' : '<small>등록된 고객사가 없습니다. 회원·고객사 관리에서 먼저 등록하세요.</small>') + '</label>';
   }
-  function srcBar() {
+  function srcBar(assetsOnly) {
     var real = pairedReal(), min = AX2.CFG.minOrgN;
-    return '<div class="srcbar noprint">' + custSel() + '<label for="adSrc">데이터 범위<select id="adSrc"><option value="real">실제 기록 (' + (AXAuth.remote ? '서버 전체' : '이 브라우저') + ', 1차·2차 완료 ' + real + '명)</option><option value="demo">가상 데모 30명</option><option value="both">실제 + 가상 데모</option></select></label>' +
+    return '<div class="srcbar noprint">' + (assetsOnly ? '' : custSel()) + '<label for="adSrc">데이터 범위<select id="adSrc"><option value="real">실제 기록 (' + (AXAuth.remote ? '서버 전체' : '이 브라우저') + ', 1차·2차 완료 ' + real + '명)</option><option value="demo">가상 데모 30명</option><option value="both">실제 + 가상 데모</option></select></label>' +
       '<button class="btn sm ghost" type="button" id="adReload" style="align-self:flex-end">새로 불러오기</button>' +
-      '<p class="tiny">' + (APAD.err ? esc(APAD.err) + ' ' : '') + '집계 기준은 <b>AI 활용도 평가</b>의 1차·2차 기록입니다(채점이 끝난 제출만, 같은 사람의 1차와 2차를 짝지어 비교). ' + (AD.src === 'real' && real < min ? '1차·2차를 모두 마친 응시자가 ' + min + '명 미만이면 집계 값은 공개하지 않습니다(개인 식별 방지). 가상 데모로 화면을 확인해 보세요.' : (AXAuth.remote ? '서버(구글 시트)에 저장된 전체 회원의 기록입니다.' : '로컬 데모에서는 이 브라우저에 저장된 기록만 집계합니다.')) + '</p></div>';
+      (assetsOnly ? '</div>' : '<p class="tiny">' + (APAD.err ? esc(APAD.err) + ' ' : '') + '집계 기준은 <b>AI 활용도 평가</b>의 1차·2차 기록입니다(채점이 끝난 제출만, 같은 사람의 1차와 2차를 짝지어 비교). ' + (AD.src === 'real' && real < min ? '1차·2차를 모두 마친 응시자가 ' + min + '명 미만이면 집계 값은 공개하지 않습니다(개인 식별 방지). 가상 데모로 화면을 확인해 보세요.' : (AXAuth.remote ? '서버(구글 시트)에 저장된 전체 회원의 기록입니다.' : '로컬 데모에서는 이 브라우저에 저장된 기록만 집계합니다.')) + '</p></div>');
   }
   function bindSrc(rerender) {
     /* 탭마다 같은 id 의 선택 상자가 있으므로, 지금 보이는 탭 안에서만 찾습니다 */
@@ -226,7 +226,7 @@
     var list = approved.filter(function (a) { return (AD.dom === 'all' || a.domain === AD.dom) && (AD.cat === 'all' || a.category === AD.cat) && (!q || (a.title + a.content + a.authorName).toLowerCase().indexOf(q) >= 0); })
       .sort(function (x, y) { return y.submittedAt.localeCompare(x.submittedAt); });
     var sel = all.filter(function (a) { return a.id === AD.open; })[0];
-    var h = srcBar() + '<h2 style="font-size:20px">전사 AI 업무 자산 아카이브 <small class="muted" style="font-weight:400;font-size:14px">검수 통과 ' + approved.length + '건 · 반려·제외 ' + (all.length - approved.length) + '건</small></h2>' +
+    var h = srcBar(true) + '<h2 style="font-size:20px">전사 AI 업무 자산 아카이브 <small class="muted" style="font-weight:400;font-size:14px">검수 통과 ' + approved.length + '건 · 반려·제외 ' + (all.length - approved.length) + '건</small></h2>' +
       '<div class="row noprint" style="margin-top:12px;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)"><input id="arQ" placeholder="제목·내용·작성자 검색" value="' + esc(AD.q) + '" aria-label="검색">' +
       '<select id="arDom" aria-label="도메인"><option value="all">전체 도메인</option>' + Object.keys(AX2.DOMAINS).map(function (k) { return '<option value="' + k + '"' + (AD.dom === k ? ' selected' : '') + '>' + esc(domName(k)) + '</option>'; }).join('') + '</select>' +
       '<select id="arCat" aria-label="유형"><option value="all">전체 유형</option>' + Object.keys(AX3.CATEGORY_LABEL).map(function (k) { return '<option value="' + k + '"' + (AD.cat === k ? ' selected' : '') + '>' + esc(AX3.CATEGORY_LABEL[k]) + '</option>'; }).join('') + '</select></div>' +
