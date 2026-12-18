@@ -572,8 +572,8 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/p2/tset.js?v=1.4"></script>
 <script src="data/p2/logic.js?v=2.2"></script>
 <script src="data/p3_core.js?v=2.1"></script>
-<script src="js/p2_app.js?v=2.11"></script>
-<script src="js/p3_app.js?v=2.16"></script>
+<script src="js/p2_app.js?v=2.12"></script>
+<script src="js/p3_app.js?v=2.17"></script>
 <script src="js/steps.js?v=2.23"></script>
 <script src="js/sync.js?v=2.4"></script>
 <script src="js/admin2.js?v=2.36"></script>
@@ -1067,6 +1067,7 @@ function renderHome(){
   if(k==='post1'&&s2.pre&&s2.postWin==='before'){const d=new Date(s2.due);return `<span class="chipx" title="2차 평가 시작일부터 응시할 수 있습니다">2차 · ${d.getMonth()+1}/${d.getDate()}부터 가능</span>`}
   return `<span class="chipx">${k==='pre'?'미응시':PH[k]}</span>`}).join('')+(s2.draft?`<span class="chipx">작성 중 ${s2.draft.n}/${(window.AX2&&AX2.ITEMS&&AX2.ITEMS.length)||6}</span>`:'');
  $('hGo2').textContent=s2.draft?'이어서 진행':'AI 리터러시 평가 시작';
+ $('hGo2').hidden=!!(s2.pre&&!s2.draft&&!(window.AXAuth&&AXAuth.session&&AXAuth.session()&&AXAuth.session().user.role==='admin'));
  const n3=EDUXP3.myAssetCount();
  $('hSt3').innerHTML=`<span class="chipx${n3?' on':''}">내 제출 ${n3}건</span>`;
  if(window.EDUXAPA)EDUXAPA.homeStatus($('hSt4'),$('hGo4'));
