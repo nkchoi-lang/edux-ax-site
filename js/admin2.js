@@ -3,8 +3,9 @@
   var E = null, CU = [], MB = [], ME = '', msg = '', SC = null;
   function $(id) { return document.getElementById(id); }
   function esc(s) { return E.esc(s == null ? '' : s); }
-  var SN = { basic: '기본 진단', p2: 'AI 리터러시 평가', apa: 'AI 활용도 평가' };   /* 실무 자산 제출은 제공 중단(숨김) */
-  function stepsText(s) { return Object.keys(SN).filter(function (k) { return s && s[k]; }).map(function (k) { return SN[k]; }).join(' · '); }
+  var SN = { basic: '기본 진단', p2: 'AI 리터러시 평가', apa1: 'AI 활용도 평가 1차', apa2: 'AI 활용도 평가 2차' };   /* 실무 자산 제출은 제공 중단(숨김) */
+  function has(s, k) { if (!s) return false; return !!(s[k] === undefined && (k === 'apa1' || k === 'apa2') ? s.apa : s[k]); }
+  function stepsText(s) { return Object.keys(SN).filter(function (k) { return has(s, k); }).map(function (k) { return SN[k]; }).join(' · '); }
   function link(code) { var u = location.href.split('#')[0].split('?')[0]; return u + '?c=' + encodeURIComponent(code); }
   function rng(w, n) {   /* '2026-12-17' → '2026-12-17 ~ 2026-12-21 (5일간)' */
     if (!w || !w.date) return '미지정';
@@ -32,7 +33,7 @@
 
   function render(editCode) {
     var el = $('adMgmt'); if (!el) return;
-    var ed = CU.filter(function (c) { return c.code === editCode; })[0] || { code: '', name: '', steps: { basic: true, p2: true, asset: false, apa: true }, active: true };
+    var ed = CU.filter(function (c) { return c.code === editCode; })[0] || { code: '', name: '', steps: { basic: true, p2: true, asset: false, apa: true, apa1: true, apa2: true }, active: true };
     var sc = SC || { days: 5, pre: { date: '' }, post1: { date: '' } };
     var n = sc.days || 5;
     function field(id, key, label, hint) {
@@ -62,8 +63,8 @@
       '<div class="row"><label for="cuCode">코드 <small>영문 소문자·숫자·-·_ 2~20자, 링크에 사용</small><input id="cuCode" maxlength="20" value="' + esc(ed.code) + '"' + (editCode ? ' readonly' : '') + '></label>' +
       '<label for="cuName">이름<input id="cuName" maxlength="30" value="' + esc(ed.name) + '"></label></div>' +
       '<div style="display:grid;gap:6px;margin:8px 0">' + Object.keys(SN).map(function (k, i) {
-        return '<label class="chk" for="cu_' + k + '"><input id="cu_' + k + '" type="checkbox"' + (ed.steps[k] ? ' checked' : '') + '>' + SN[k] + '</label>';
-      }).join('') + '<label class="chk" for="cuOn"><input id="cuOn" type="checkbox"' + (ed.active ? ' checked' : '') + '>이용 중 (해제하면 이 고객사 회원은 로그인·가입할 수 없습니다)</label></div>' +
+        return '<label class="chk" for="cu_' + k + '"><input id="cu_' + k + '" type="checkbox"' + (has(ed.steps, k) ? ' checked' : '') + '>' + SN[k] + '</label>';
+      }).join('') + '<p class="note" style="margin:0">AI 활용도 평가 2차는 1차를 제출한 회원만 응시할 수 있고, 응시 날짜는 위 [평가 일정]을 따릅니다.</p><label class="chk" for="cuOn"><input id="cuOn" type="checkbox"' + (ed.active ? ' checked' : '') + '>이용 중 (해제하면 이 고객사 회원은 로그인·가입할 수 없습니다)</label></div>' +
       '<div class="err" id="cuErr" hidden></div>' +
       '<div class="actions"><button class="btn sm" type="button" id="cuSave">' + (editCode ? '수정 저장' : '고객사 추가') + '</button>' + (editCode ? '<button class="btn sm ghost" type="button" id="cuCancel">취소</button>' : '') + '</div></div></form>' +
 
@@ -107,7 +108,7 @@
         var er = $('cuErr'); er.hidden = true;
         b.disabled = true;
         var r = await AXAuth.adminSaveCustomer({ code: $('cuCode').value, name: $('cuName').value, active: $('cuOn').checked,
-          steps: { basic: $('cu_basic').checked, p2: $('cu_p2').checked, asset: false, apa: $('cu_apa').checked } });
+          steps: { basic: $('cu_basic').checked, p2: $('cu_p2').checked, asset: false, apa1: $('cu_apa1').checked, apa2: $('cu_apa2').checked, apa: $('cu_apa1').checked || $('cu_apa2').checked } });
         b.disabled = false;
         if (!(r && r.ok)) { er.textContent = (r && r.error) || '저장하지 못했습니다.'; er.hidden = false; return; }
         await load(); msg = '고객사 설정을 저장했습니다. 접속 링크: ' + link($('cuCode') ? String($('cuCode').value).trim().toLowerCase() : ''); render(); return;

@@ -57,7 +57,7 @@
   function lget(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
   function lset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var LM = 'ax-local-members', LR = 'ax-local-results', LC = 'ax4-customers';
-  var ALL = { basic: true, p2: true, asset: true, apa: true };
+  var ALL = { basic: true, p2: true, asset: true, apa: true, apa1: true, apa2: true };
   /* 평가 일정(로컬 데모용): 서버(Code.gs p2Sched_)와 같은 계산 — 시작일부터 5일간 고정, 1차 시작일은 관리자 지정(비우면 배포일) */
   var LS_SCHED = 'ax4-p2sched', PRE_DEFAULT = '2026-12-17', WIN_DAYS = 5;
   function okDate(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00+09:00')); }
@@ -184,7 +184,9 @@
       var code = String(c.code || '').trim().toLowerCase(), name = String(c.name || '').trim(), st = c.steps || {};
       if (!/^[a-z0-9_-]{2,20}$/.test(code)) return { ok: false, error: '고객사 코드는 영문 소문자·숫자·-·_ 2~20자로 입력해 주세요.' };
       if (name.length < 1 || name.length > 30) return { ok: false, error: '고객사 이름을 30자 이내로 입력해 주세요.' };
-      var steps = { basic: !!st.basic, p2: !!st.p2, asset: !!st.asset, apa: !!st.apa };
+      var steps = { basic: !!st.basic, p2: !!st.p2, asset: !!st.asset,
+        apa1: !!(st.apa1 === undefined ? st.apa : st.apa1), apa2: !!(st.apa2 === undefined ? st.apa : st.apa2) };
+      steps.apa = steps.apa1 || steps.apa2;
       if (!steps.basic && !steps.p2 && !steps.asset && !steps.apa) return { ok: false, error: '최소 한 단계는 선택해야 합니다.' };
       var l = lget(LC), ex = l.filter(function (x) { return x.code === code; })[0];
       var o = { code: code, name: name, steps: steps, active: c.active !== false, at: ex ? ex.at : stamp() };

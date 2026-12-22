@@ -577,7 +577,7 @@
       ST.past.forEach(function (p) { h += '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>'; });
       if (a) h += '<span class="chipx">' + esc(a.label) + ' ' + esc(STN[a.status] || '') + '</span>';
       var w = ST.window || { state: 'open' }, shut = !a && ST.canStart && w.state !== 'open';
-      if (shut) h += '<span class="chipx">' + (w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
+      if (shut && !(w.state === 'off' && ST.past.length)) h += '<span class="chipx">' + (w.state === 'off' ? '제공 안 함' : w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
       if (!h) h = '<span class="chipx">미응시</span>';
       stEl.innerHTML = h;
       if (btn) btn.textContent = a ? '이어서 진행' : shut ? (ST.past.length ? '제출 내역 보기' : '응시 안내 보기') : ST.canStart ? 'AI 활용도 평가 시작' : '제출 내역 보기';
