@@ -58,10 +58,10 @@
     try {
       var st = await AXAuth.apa('apaState', {});
       if (!st || !st.ok) return out;
-      var past = (st.past || []).filter(function (p) { return p.scored; });
-      for (var i = 0; i < past.length; i++) {
-        var r = await AXAuth.apa('apaMyResult', { aid: past[i].aid });
-        if (r && r.ok && r.result) out.push(r.result);
+      var done = (st.phases || []).filter(function (p) { return p.complete; });
+      for (var i = 0; i < done.length; i++) {
+        var r = await AXAuth.apa('apaPhaseResult', { phase: done[i].phase });
+        if (r && r.ok && r.summary) out.push(Object.assign({ label: r.label }, r.summary));
       }
     } catch (e) {}
     return out;
@@ -273,7 +273,7 @@
     try { apa = await AXAuth.apa('apaAdminList', {}); } catch (e) {}
     AP.s1 = {};
     if (res && res.ok && res.rows && res.rows.length > 1) res.rows.slice(1).forEach(function (r) { var x = s1Of(r); if (x) AP.s1[String(r[1])] = x; });   /* 같은 ID는 마지막(최신) 줄이 남음 */
-    AP.apa = apa && apa.ok ? (apa.rows || []) : [];
+    AP.apa = apa && apa.ok ? (apa.phases || []) : [];
     AP.members = window.EDUXADM ? EDUXADM.members() : [];
     AP.loaded = true;
   }
@@ -284,9 +284,9 @@
     return { P: P, pre: P.pre || null, post: P.post2 || P.post1 || null };
   }
   function apaOf(id) {
-    return AP.apa.filter(function (x) { return String(x.uid) === id && (x.scored || x.reviewed) && x.lv; })
+    return AP.apa.filter(function (x) { return String(x.uid) === id && x.complete && x.lv; })
       .sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); })
-      .map(function (x) { return { label: x.label || ({ pre: '1차', post: '2차', followup: '3차(이전 기록)' }[x.phase] || x.phase), aid: x.aid, level: 'L' + x.lv, levelLabel: LVNAME[x.lv] || '', methodGrade: x.methodGrade || '', resultScore: +x.resultScore, addedValue: x.addedValue === '' || x.addedValue == null ? null : +x.addedValue }; });
+      .map(function (x) { return { label: x.label || ({ pre: '1차', post: '2차', followup: '3차(이전 기록)' }[x.phase] || x.phase), level: 'L' + x.lv, methodCount: x.methodCount, levelLabel: LVNAME[x.lv] || '', methodGrade: x.methodGrade || '', resultScore: +x.resultScore, addedValue: x.addedValue === '' || x.addedValue == null ? null : +x.addedValue }; });
   }
   function custName(c) { var l = window.EDUXADM ? EDUXADM.customers() : []; var f = l.filter(function (x) { return x.code === c; })[0]; return c ? (f ? f.name : c) : '-'; }
 
@@ -312,12 +312,6 @@
     ensureCss();
     var el = $('adPeople'), m = AP.members.filter(function (x) { return x.id === AP.sel; })[0] || { id: AP.sel, name: AP.sel };
     var apa = apaOf(m.id);
-    if (apa.length) {   /* 방식 점수(K 항목 충족 수)는 응시 기록 안에 있어 하나씩 불러옵니다 */
-      el.innerHTML = '<p class="sub"><span class="spin"></span> 리포트를 만드는 중입니다…</p>';
-      await Promise.all(apa.map(async function (x) {
-        try { var g = await AXAuth.apa('apaAdminGet', { aid: x.aid }); var f = g && g.ok && g.rec && g.rec.score && (g.rec.score.human || g.rec.score.ai); if (f) { x.methodCount = f.methodCount; x.methodGrade = f.methodGrade || x.methodGrade; } } catch (e) {}
-      }));
-    }
     el.innerHTML = '<div class="rp">' + build({ s1: AP.s1[m.id] || null, p2: p2Of(m.id), apa: apa, name: m.name, admin: true }) + '</div>';
     $('rpBack').onclick = apList;
     $('rpPrint').onclick = function () { try { window.print(); } catch (e) {} };

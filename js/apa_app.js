@@ -267,12 +267,17 @@
 
   function pastList() {
     if (!ST.past.length) return '';
-    return '<div class="box" style="margin-top:14px"><div class="lab">제출한 응시</div><div class="xt"><table class="xtbl"><thead><tr><th>시점</th><th>제출 일시</th><th></th></tr></thead><tbody>' +
-      ST.past.map(function (p) { return '<tr><td>' + esc(p.label) + '</td><td>' + esc(fdt(p.submittedAt)) + '</td><td><button class="btn sm" type="button" data-res="' + esc(p.aid) + '">' + (p.scored ? '평가 결과 보기' : '평가 받기') + '</button> <button class="btn sm ghost" type="button" data-pdf="' + esc(p.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
-      '</tbody></table></div></div>';
+    var per = ST.perPhase || 1;
+    return (ST.phases || []).map(function (p) {
+      var rows = ST.past.filter(function (x) { return x.phase === p.phase; }).slice(0, per);
+      return '<div class="box" style="margin-top:14px"><div class="lab">' + esc(p.label) + ' 제출 ' + p.done + ' / ' + per + '</div><div class="xt"><table class="xtbl"><thead><tr><th>문제</th><th>제출 일시</th><th></th></tr></thead><tbody>' +
+        rows.map(function (x, i) { return '<tr><td>문제 ' + (i + 1) + '</td><td>' + esc(fdt(x.submittedAt)) + '</td><td><button class="btn sm ghost" type="button" data-pdf="' + esc(x.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
+        '</tbody></table></div>' +
+        (p.done >= per ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>' : '<p class="note">' + per + '문제를 모두 제출하면 평가 결과가 나옵니다.</p>') + '</div>';
+    }).join('');
   }
   function bindPdf() {
-    root().querySelectorAll('[data-res]').forEach(function (b) { b.onclick = function () { openResult(b.getAttribute('data-res')); }; });
+    root().querySelectorAll('[data-phase]').forEach(function (b) { b.onclick = function () { renderPhase(b.getAttribute('data-phase'), {}); }; });
     root().querySelectorAll('[data-pdf]').forEach(function (b) {
       b.onclick = async function () {
         b.disabled = true; var t = b.textContent; b.textContent = '만드는 중…';
@@ -290,18 +295,22 @@
   function viewEntry() {
     VIEW = 'entry';
     var c = ST.cfg, adm = ST.isAdmin, nx = ST.nextPhase;
-    var min = ST.minutes, lv = ST.level;
+    var min = ST.minutes, per = ST.perPhase || 1, got = (ST.phaseCount && ST.phaseCount[nx]) || 0, more = !adm && got > 0 && !!ST.lastJob;
     var w = ST.window || { state: 'open' }, open_ = w.state === 'open';
     var until = '';
     if (w.date) { var p_ = w.date.split('-'), e_ = new Date(Date.UTC(+p_[0], +p_[1] - 1, +p_[2] + (w.days || 5) - 1)); until = w.date + ' ~ ' + e_.toISOString().slice(0, 10) + ' (' + (w.days || 5) + '일간)'; }
     var h = head('AI 활용도 평가', 'AI와 함께 실제 업무 문서를 만드는 열린 과제입니다. 결과물의 완성도와 AI를 다룬 방식을 함께 보고 레벨을 판정합니다.');
-    h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가' : '응시 완료') + '</h3>' +
-      '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>제한 시간 ' + min + '분</b>' + (lv ? ' (현재 확인된 레벨 ' + esc(LVN[lv]) + ' 기준)' : ' (레벨 정보가 없어 기본 시간)') + ' — 시간은 레벨에 따라 달라지며, [평가 시작]을 누르는 순간부터 서버에서 잽니다.</li>' +
+    h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가 · 문제 ' + Math.min(got + 1, per) + ' / ' + per : '응시 완료') + '</h3>' +
+      '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>1차 ' + per + '문제, 2차 ' + per + '문제</b>를 풉니다. 문제은행(' + c.tasks.length + '개)에서 겹치지 않게 무작위로 출제됩니다.</li>' +
+      '<li><b>문제당 제한 시간 ' + min + '분</b> — [평가 시작]을 누르는 순간부터 서버에서 잽니다. 문제와 문제 사이에는 쉴 수 있습니다.</li>' +
+      '<li><b>' + per + '문제를 모두 제출해야</b> 평가 결과(레벨)가 나옵니다. 응시 기간 안에 마쳐 주세요.</li>' +
       '<li>AI와 대화는 최대 ' + c.limits.maxMsgs + '회, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
-      '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다. 1차·2차, 두 번 응시하며 과제는 문제은행(8개)에서 응시마다 다르게 출제됩니다.</li></ul></div>';
+      '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다.</li></ul></div>';
     if (ST.canStart && !open_) {
       h += '<div class="err" role="alert" style="margin-top:14px">' + esc(w.error) + '</div>';
+    } else if (ST.canStart && more) {
+      h += '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions" style="margin-top:14px"><button class="btn" type="button" id="apaNext">문제 ' + (got + 1) + ' 시작하기</button></div>';
     } else if (ST.canStart) {
       h += '<form class="form" id="apaEntry" autocomplete="off" onsubmit="return false" style="margin-top:14px"><div class="box">' +
         '<div class="row"><label for="apaJob">내 직무(한 줄)</label><input id="apaJob" type="text" maxlength="100" placeholder="예: 교육 콘텐츠 기획" style="font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);color:var(--ink);box-sizing:border-box"></div>' +
@@ -315,6 +324,13 @@
     } else h += '<p class="note" style="margin-top:14px">1차·2차 응시를 모두 마쳤습니다.</p>';
     h += pastList();
     root().innerHTML = h; bindHome(); bindPdf();
+    var nb = $('apaNext');
+    if (nb) nb.onclick = async function () {
+      nb.disabled = true;
+      var r = await A('apaStart', { job: ST.lastJob, consent: true });
+      if (!r.ok) { var er = $('apaErr'); er.textContent = r.error; er.hidden = false; nb.disabled = false; return; }
+      setState(r); route();
+    };
     var f = $('apaEntry');
     if (f) f.onsubmit = async function (ev) {
       ev.preventDefault(); var err = $('apaErr'); err.hidden = true;
@@ -355,7 +371,7 @@
     VIEW = 'intro';
     var a = ST.active, c = ST.cfg, min = (ST.isAdmin && ADM.level) ? c.minutes[ADM.level] : ST.minutes;
     var h = head('AI 활용도 평가 · ' + a.label, '') +
-      '<div class="box"><div class="lab">과제</div><h3>' + esc(PHN[a.phase] ? c.phases[a.phase] : '') + ' 과제</h3><p style="color:var(--ink)">' + esc(ST.cfg.phases[a.phase]) + ' 평가에서 만들 자료의 주제는 [평가 시작]을 누르면 화면에 나타납니다.</p>' +
+      '<div class="box"><div class="lab">과제</div><h3>' + esc(PHN[a.phase] ? c.phases[a.phase] : '') + ' 과제 · 문제 ' + (a.seq || 1) + ' / ' + (ST.perPhase || 1) + '</h3><p style="color:var(--ink)">' + esc(ST.cfg.phases[a.phase]) + ' 평가에서 만들 자료의 주제는 [평가 시작]을 누르면 화면에 나타납니다.</p>' +
       '<ul class="rules"><li>제한 시간 <b>' + min + '분</b> · AI 대화 최대 ' + c.limits.maxMsgs + '회</li>' +
       '<li>화면 가운데에서 AI와 대화하고, 오른쪽 편집기에서 결과물을 다듬습니다. AI 답변 아래의 [편집기로 보내기]를 누르면 편집기에 들어갑니다.</li>' +
       '<li>문서형(A4 세로)과 발표형(가로 슬라이드) 중 이해에 도움이 되는 모양을 직접 고르고, 제출할 때 고른 이유를 한 줄로 적습니다.</li>' +
@@ -383,7 +399,7 @@
       deadline: Date.parse(a.deadline), total: a.minutes * 60000, used: a.usedMsgs || 0, pending: false, dirty: false, saving: false, mode: 'edit', fit: null, warned: false, done: false };
     var maxConv = msgs.reduce(function (m, x) { return Math.max(m, x.conv || 1); }, 1); W.nconv = maxConv;
     var lim = ST.cfg.limits;
-    root().innerHTML = '<div class="apa-top"><h1>AI 활용도 평가 · ' + esc(a.label) + '</h1><span class="tag">작업 중 — 다른 화면으로 나가면 기록됩니다</span></div>' +
+    root().innerHTML = '<div class="apa-top"><h1>AI 활용도 평가 · ' + esc(a.label) + ' · 문제 ' + (a.seq || 1) + ' / ' + (ST.perPhase || 1) + '</h1><span class="tag">작업 중 — 다른 화면으로 나가면 기록됩니다</span></div>' +
       '<div class="work">' +
       '<section class="col" aria-label="과제와 남은 시간"><h3>남은 시간</h3><div class="timer" id="apaTime" aria-live="off">--:--</div><div class="meter"><i id="apaMeter" style="width:100%"></i></div>' +
       '<h3>AI 대화 남은 횟수</h3><div class="timer" style="font-size:26px" id="apaLeft">' + (lim.maxMsgs - W.used) + ' / ' + lim.maxMsgs + '</div>' +
@@ -516,6 +532,7 @@
   }
   async function finish(auto, why) {
     if (!W || W.done) return; W.done = true;
+    var ph = W.att.phase;
     var body = $('apaApp'); var pn = document.querySelector('.ovl'); if (pn) pn.remove();
     stopTimers();
     var p = { aid: W.aid, content: $('apaEd').value, layout: W.layout, reason: why || '', auto: !!auto, sends: W.sends, events: W.ev };
@@ -527,7 +544,14 @@
       root().innerHTML = head('AI 활용도 평가') + fail(r) + '<p class="note">작성한 내용은 마지막 자동 저장본으로 보관되어 있습니다. 잠시 후 다시 열어 확인해 주세요.</p>'; bindHome(); return;
     }
     setState(await A('apaState'));
-    await renderResult(p.aid, p.content, p.layout, { done: true, auto: auto });
+    var per = (ST && ST.perPhase) || 1, got = (ST && ST.phaseCount && ST.phaseCount[ph]) || 0;
+    if (got >= per) { await renderPhase(ph, { done: true, auto: auto }); return; }
+    VIEW = 'entry';
+    root().innerHTML = head('문제 ' + got + ' / ' + per + ' 제출 완료', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + '남은 문제를 모두 제출하면 평가 결과가 나옵니다. 잠시 쉬었다가 이어서 해도 됩니다.', false) +
+      '<div class="actions" style="margin-top:14px"><button class="btn" type="button" id="apaGoNext">다음 문제로</button><button class="btn ghost" type="button" data-pdf="' + esc(p.aid) + '">결과물 PDF 받기</button><button class="btn ghost" type="button" id="apaHome2">홈으로</button></div>';
+    bindPdf();
+    $('apaGoNext').onclick = function () { route(); };
+    $('apaHome2').onclick = function () { VIEW = 'home'; E.home(); };
   }
   function sgn(n) { n = Number(n) || 0; return (n > 0 ? '+' : '') + n; }
   function resultBox(r) {
@@ -544,28 +568,41 @@
       '<h4 class="rh">AI 활용 방식</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>결과</th><th>근거</th></tr></thead><tbody>' +
       r.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   }
-  /* 제출본 평가(처음이면 AI가 채점하고, 이미 했으면 저장된 결과를 보여 줌) */
-  async function renderResult(aid, content, layout, o) {
+  /* 차수 결과: 채점 안 된 문제를 차례로 채점한 뒤(AI 호출), 종합과 문제별 결과를 보여 줍니다 */
+  async function renderPhase(phase, o) {
     o = o || {};
     var ttl = o.done ? '제출이 완료되었습니다' : 'AI 활용도 평가 결과';
-    var r = await A('apaMyResult', { aid: aid });
-    if (r.ok && !r.result) {
-      root().innerHTML = head(ttl, '', false) + '<p class="thinking"><span class="spin"></span>' + (o.auto ? '시간이 끝나 자동으로 제출되었습니다. ' : '') + 'AI가 결과물을 평가하는 중입니다… (1~2분 걸립니다. 이 화면을 닫지 마세요)</p>';
-      var imgs = String(content || '').trim() ? await judgeImages(content, layout) : [];
-      r = await A('apaMyResult', { aid: aid, run: true, images: { cand: imgs } });
+    function wait(m) { root().innerHTML = head(ttl, '', false) + '<p class="thinking"><span class="spin"></span>' + esc(m) + '</p>'; }
+    wait('결과를 불러오는 중입니다…');
+    var st = await A('apaPhaseResult', { phase: phase }), bad = null;
+    if (!st.ok) { root().innerHTML = head(ttl) + fail(st); bindHome(); return; }
+    var todo = st.done >= st.total ? st.tasks.filter(function (t) { return !t.result; }) : [];
+    for (var i = 0; i < todo.length; i++) {
+      wait((o.auto ? '시간이 끝나 자동으로 제출되었습니다. ' : '') + 'AI가 결과물을 평가하는 중입니다 — 문제 ' + todo[i].seq + ' (' + (i + 1) + ' / ' + todo.length + '). 몇 분 걸립니다. 이 화면을 닫지 마세요.');
+      var m = await A('apaMine', { aid: todo[i].aid });
+      if (!m.ok) { bad = m; continue; }
+      var imgs = String(m.content || '').trim() ? await judgeImages(m.content, m.layout) : [];
+      var r = await A('apaMyResult', { aid: todo[i].aid, run: true, images: { cand: imgs } });
+      if (!r.ok) { bad = r; if (/설정|요청이 많아/.test(r.error || '')) break; }
     }
-    var body = r.ok && r.result ? resultBox(r.result) : '<div class="box"><div class="lab">평가</div>' + fail(r) + '<div class="actions"><button class="btn" type="button" id="apaRetry">다시 평가하기</button></div></div>';
-    root().innerHTML = head(ttl, o.done ? (o.auto ? '시간 종료로 자동 제출되었습니다. ' : '') + '수고하셨습니다. 제출한 결과물은 PDF로 받아 보관할 수 있습니다.' : '', !o.done) + body +
-      '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" data-pdf="' + esc(aid) + '">결과물 PDF 받기</button>' + (o.done ? '<button class="btn ghost" type="button" id="apaHome2">홈으로</button>' : '') + '</div>';
+    if (todo.length) st = await A('apaPhaseResult', { phase: phase });
+    if (!st.ok) { root().innerHTML = head(ttl) + fail(st); bindHome(); return; }
+    setState(await A('apaState'));
+    var body = st.summary ? summaryBox(st) : '<div class="box"><div class="lab">평가</div>' + (st.done < st.total ? '<p class="note">' + st.total + '문제를 모두 제출하면 결과가 나옵니다. (' + st.done + ' / ' + st.total + ')</p>' : fail(bad) + '<div class="actions"><button class="btn" type="button" id="apaRetry">다시 평가하기</button></div>') + '</div>';
+    body += st.tasks.map(function (t) { return t.result ? '<details style="margin-top:10px"><summary><b>문제 ' + t.seq + ' · ' + esc(t.title) + '</b> — ' + esc(t.result.level === 'REVIEW' ? '담당자 확인' : t.result.levelLabel) + ' · ' + esc(t.result.resultScore) + '점</summary>' + resultBox(t.result) + '<div class="actions" style="margin-top:8px"><button class="btn sm ghost" type="button" data-pdf="' + esc(t.aid) + '">결과물 PDF 받기</button></div></details>' : ''; }).join('');
+    root().innerHTML = head(ttl, o.done ? '수고하셨습니다. 문제별 결과물은 PDF로 받아 보관할 수 있습니다.' : '', !o.done) + body +
+      (o.done ? '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" id="apaHome2">홈으로</button></div>' : '');
     bindPdf(); bindHome();
     if (o.done) $('apaHome2').onclick = function () { VIEW = 'home'; E.home(); };
-    var rt = $('apaRetry'); if (rt) rt.onclick = function () { renderResult(aid, content, layout, o); };
+    var rt = $('apaRetry'); if (rt) rt.onclick = function () { renderPhase(phase, o); };
   }
-  async function openResult(aid) {
-    busy('결과를 불러오는 중입니다…');
-    var m = await A('apaMine', { aid: aid });
-    if (!m.ok) { root().innerHTML = head('AI 활용도 평가') + fail(m); bindHome(); return; }
-    await renderResult(aid, m.content, m.layout, {});
+  function summaryBox(st) {
+    var s = st.summary;
+    function ul(a) { return a && a.length ? '<ul class="rules">' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="note">-</p>'; }
+    return '<div class="box"><div class="lab">' + esc(st.label) + ' 종합 결과 · ' + st.total + '문제 평균</div><h3>' + esc(s.level === 'REVIEW' ? '담당자 확인 후 확정됩니다' : s.levelLabel) + '</h3>' +
+      '<div class="rkpi"><div><b>' + esc(s.resultScore) + '</b><span>결과 점수 (100점 만점)</span></div><div><b>' + sgn(s.addedValue) + '</b><span>AI에게 그냥 맡겼을 때 대비 점수 (참고)</span></div><div><b>' + s.methodCount + ' / 6</b><span>AI 활용 방식 · ' + esc(s.methodGrade) + '</span></div></div>' +
+      (s.pending ? '<p class="note">일부 판정은 담당자가 확인한 뒤 확정되며, 확정되면 점수가 달라질 수 있습니다.</p>' : '') +
+      '<h4 class="rh">잘한 점</h4>' + ul(s.strengths) + '<h4 class="rh">보완·개선하면 좋은 점</h4>' + ul(s.improvements) + '</div>';
   }
 
   /* ------------------------------------------------------------ 홈 카드 */
@@ -574,13 +611,14 @@
     function paint() {
       if (!ST) { stEl.innerHTML = '<span class="chipx">불러오는 중</span>'; return; }
       var a = ST.active, h = '';
-      ST.past.forEach(function (p) { h += '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>'; });
-      if (a) h += '<span class="chipx">' + esc(a.label) + ' ' + esc(STN[a.status] || '') + '</span>';
+      var per = ST.perPhase || 1;
+      (ST.phases || []).forEach(function (p) { h += p.done >= per ? '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>' : '<span class="chipx">' + esc(p.label) + ' ' + p.done + ' / ' + per + ' 제출</span>'; });
+      if (a) h += '<span class="chipx">' + esc(a.label) + ' 문제 ' + (a.seq || 1) + ' ' + esc(STN[a.status] || '') + '</span>';
       var w = ST.window || { state: 'open' }, shut = !a && ST.canStart && w.state !== 'open';
       if (shut && !(w.state === 'off' && ST.past.length)) h += '<span class="chipx">' + (w.state === 'off' ? '제공 안 함' : w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
       if (!h) h = '<span class="chipx">미응시</span>';
       stEl.innerHTML = h;
-      if (btn) btn.textContent = a ? '이어서 진행' : shut ? (ST.past.length ? '제출 내역 보기' : '응시 안내 보기') : ST.canStart ? 'AI 활용도 평가 시작' : '제출 내역 보기';
+      if (btn) btn.textContent = a ? '이어서 진행' : shut ? (ST.past.length ? '제출 내역 보기' : '응시 안내 보기') : ST.canStart ? ((ST.phaseCount && ST.phaseCount[ST.nextPhase]) ? '다음 문제 풀기' : 'AI 활용도 평가 시작') : '제출 내역 보기';
     }
     paint();
     if (!ST || Date.now() - STAT > 20000) A('apaState').then(function (r) { if (r.ok) { setState(r); } paint(); });
@@ -597,27 +635,29 @@
     await Promise.all([loadLib('marked'), loadLib('purify')]).catch(function () {});
     var r = await A('apaAdminList');
     if (!r.ok) { el.innerHTML = fail(r); return; }
-    AD.rows = r.rows; AD.cfg = r.cfg; adminList();
+    AD.rows = r.rows; AD.phases = r.phases || []; AD.cfg = r.cfg; adminList();
   }
   function adminList() {
     var el = $('adApa'), rows = AD.rows.slice(), f = AD.filter;
     var sub = rows.filter(function (x) { return x.status === 'submitted'; }), unscored = rows.filter(function (x) { return x.status === 'submitted' && !x.scored; }), review = rows.filter(function (x) { return x.needsReview; });
     var shown = rows.filter(function (x) { return (!f.ph || x.phase === f.ph) && (!f.lv || String(x.lv) === f.lv) && (!f.stt || (f.stt === 'review' ? x.needsReview : f.stt === 'unscored' ? (x.status === 'submitted' && !x.scored) : x.status === f.stt)); });
-    var dist = [0, 0, 0, 0, 0]; rows.forEach(function (x) { if (x.scored || x.reviewed) dist[x.lv || 0]++; });
+    var dist = [0, 0, 0, 0, 0]; (AD.phases || []).forEach(function (p) { if (p.complete) dist[p.lv || 0]++; });
     var tot = dist.reduce(function (a, b) { return a + b; }, 0), cols = ['#9aa0ac', '#cfd3dc', '#ffd84a', '#8bc34a', '#2e9d5f'];
     var h = '<h2 style="font-size:20px">AI 활용도 평가</h2><p class="note">응시 기록은 담당자의 구글 드라이브 폴더에 파일로 저장되고, 이 목록은 시트의 요약을 보여 줍니다. AI 채점 결과는 참고용이며, 사람 검토 점수를 따로 저장해 최종 판정에 씁니다.</p>' +
       '<div class="kpis"><div class="kpi"><b class="num">' + rows.length + '</b><span>전체 응시</span></div><div class="kpi"><b class="num">' + sub.length + '</b><span>제출 완료</span></div><div class="kpi"><b class="num">' + unscored.length + '</b><span>채점 대기</span></div><div class="kpi"><b class="num">' + review.length + '</b><span>사람 검토 필요</span></div></div>' +
       '<div class="lvbar" title="레벨 분포">' + (tot ? dist.map(function (n, i) { return n ? '<i style="width:' + n / tot * 100 + '%;background:' + cols[i] + '" title="' + (i ? LVN[i] : '사람 검토') + ' ' + n + '명"></i>' : ''; }).join('') : '') + '</div>' +
-      '<div class="note" style="font-size:13px">' + (tot ? [1, 2, 3, 4].map(function (i) { return LVN[i] + ' ' + dist[i]; }).join(' · ') + (dist[0] ? ' · 사람 검토 ' + dist[0] : '') : '채점된 응시가 아직 없습니다.') + '</div>' +
+      '<div class="note" style="font-size:13px">' + (tot ? [1, 2, 3, 4].map(function (i) { return LVN[i] + ' ' + dist[i]; }).join(' · ') + (dist[0] ? ' · 사람 검토 ' + dist[0] : '') : '5문제를 모두 채점한 차수가 아직 없습니다.') + '</div>' +
+      ((AD.phases || []).length ? '<h3 style="margin:16px 0 4px;font-size:15px">차수별 종합 (사람 · 차수)</h3><div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>제출</th><th>채점</th><th>종합 레벨</th><th>평균 점수</th></tr></thead><tbody>' +
+        AD.phases.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.customer) + '</td><td>' + esc(p.label) + '</td><td class="c">' + p.done + ' / ' + p.total + '</td><td class="c">' + p.scored + ' / ' + p.total + '</td><td>' + (p.complete ? levelChip(p) : '<span class="muted">미완료</span>') + '</td><td class="c">' + (p.complete ? esc(p.resultScore) : '-') + '</td></tr>'; }).join('') + '</tbody></table></div><h3 style="margin:16px 0 0;font-size:15px">문제별 응시 기록</h3>' : '') +
       '<div class="abar" style="margin-top:12px"><select id="apaFph" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">시점 전체</option>' + Object.keys(PHN).map(function (k) { return '<option value="' + k + '"' + (f.ph === k ? ' selected' : '') + '>' + PHN[k] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFlv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">레벨 전체</option>' + [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (f.lv === String(n) ? ' selected' : '') + '>' + LVN[n] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFst" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">상태 전체</option><option value="working"' + (f.stt === 'working' ? ' selected' : '') + '>진행 중</option><option value="submitted"' + (f.stt === 'submitted' ? ' selected' : '') + '>제출 완료</option><option value="unscored"' + (f.stt === 'unscored' ? ' selected' : '') + '>채점 대기</option><option value="review"' + (f.stt === 'review' ? ' selected' : '') + '>검토 필요</option></select>' +
       '<button class="btn sm" type="button" id="apaScoreAll"' + (unscored.length ? '' : ' disabled') + '>채점 대기 ' + unscored.length + '건 채점</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
       '<div class="note" id="apaProg" hidden></div>' +
-      '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>직무</th><th>상태</th><th>레벨</th><th>결과점수</th><th>부가가치</th><th>표시</th><th></th></tr></thead><tbody>' +
+      '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>문제</th><th>직무</th><th>상태</th><th>레벨</th><th>결과점수</th><th>부가가치</th><th>표시</th><th></th></tr></thead><tbody>' +
       (shown.length ? shown.map(function (x) {
-        return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.customer) + '</td><td>' + esc(PHN[x.phase] || x.phase) + '</td><td>' + esc(x.job) + '</td><td>' + esc(STN[x.status] || x.status) + (x.closed ? ' <small>(자동 마감)</small>' : '') + '</td><td>' + levelChip(x) + (x.reviewed ? ' <small>(사람)</small>' : '') + '</td><td class="c">' + (x.resultScore === '' ? '-' : esc(x.resultScore)) + '</td><td class="c">' + (x.addedValue === '' ? '-' : esc(x.addedValue)) + '</td><td>' + (x.needsReview ? '<span class="tag">검토 필요</span>' : '') + '</td><td><button class="btn sm ghost" type="button" data-open="' + esc(x.aid) + '">상세</button></td></tr>';
-      }).join('') : '<tr><td colspan="10" class="muted">조건에 맞는 응시가 없습니다.</td></tr>') + '</tbody></table></div>';
+        return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.customer) + '</td><td>' + esc(PHN[x.phase] || x.phase) + '</td><td class="c">' + esc(x.seq || 1) + '</td><td>' + esc(x.job) + '</td><td>' + esc(STN[x.status] || x.status) + (x.closed ? ' <small>(자동 마감)</small>' : '') + '</td><td>' + levelChip(x) + (x.reviewed ? ' <small>(사람)</small>' : '') + '</td><td class="c">' + (x.resultScore === '' ? '-' : esc(x.resultScore)) + '</td><td class="c">' + (x.addedValue === '' ? '-' : esc(x.addedValue)) + '</td><td>' + (x.needsReview ? '<span class="tag">검토 필요</span>' : '') + '</td><td><button class="btn sm ghost" type="button" data-open="' + esc(x.aid) + '">상세</button></td></tr>';
+      }).join('') : '<tr><td colspan="11" class="muted">조건에 맞는 응시가 없습니다.</td></tr>') + '</tbody></table></div>';
     el.innerHTML = h;
     $('apaFph').onchange = function () { f.ph = this.value; adminList(); };
     $('apaFlv').onchange = function () { f.lv = this.value; adminList(); };

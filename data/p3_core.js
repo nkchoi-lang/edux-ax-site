@@ -174,7 +174,7 @@
   AX3.apaPeople = function (rows) {
     if (!rows || rows.length < 2) return [];
     var H = {}; rows[0].forEach(function (h, i) { H[h] = i; });
-    var by = {}, order = [];
+    var by = {}, order = [], got = {};
     rows.slice(1).forEach(function (r) {
       var g = function (k) { var v = r[H[k]]; return v == null ? '' : v; };
       var ph = { '1차': 'pre', '2차': 'post' }[g('시점')], rs = apaNum(g('결과점수'));
@@ -184,8 +184,24 @@
       AX3.APA_ITEMS.forEach(function (x) { a.items[x[0]] = apaNum(g(x[0])); });
       AX3.APA_KS.forEach(function (x) { a.ks[x[0]] = apaNum(g(x[0])) === 1 ? 1 : 0; });
       var uid = String(g('ID'));
-      if (!by[uid]) { by[uid] = { uid: uid, name: String(g('이름')), cust: String(g('고객사')), job: String(g('직무')), pre: null, post: null }; order.push(uid); }
-      by[uid][ph] = a; by[uid].job = String(g('직무')) || by[uid].job;
+      if (!by[uid]) { by[uid] = { uid: uid, name: String(g('이름')), cust: String(g('고객사')), job: String(g('직무')), pre: null, post: null }; order.push(uid); got[uid] = { pre: [], post: [] }; }
+      by[uid].job = String(g('직무')) || by[uid].job;
+      a.need = apaNum(g('문항수')) || 1;
+      var tl = /Lv\.(\d)/.exec(String(g('종합레벨')));
+      if (tl) { a.lv = +tl[1]; a.mg = String(g('종합방식등급')) || a.mg; }
+      got[uid][ph].push(a);
+    });
+    /* 한 차수의 문제를 모두 채점한 사람만 평균해 씁니다 */
+    order.forEach(function (uid) {
+      ['pre', 'post'].forEach(function (ph) {
+        var l = got[uid][ph]; if (!l.length || l.length < l[0].need) return;
+        l = l.slice(0, l[0].need);
+        var avg = function (f) { var v = l.map(f).filter(function (x) { return x != null && isFinite(x); }); return v.length ? v.reduce(function (s, x) { return s + x; }, 0) / v.length : null; };
+        var last = l[l.length - 1], o = { aid: last.aid, rs: avg(function (a) { return a.rs; }), bs: avg(function (a) { return a.bs; }), av: avg(function (a) { return a.av; }), lv: last.lv, mg: last.mg, q3: last.q3, items: {}, ks: {} };
+        AX3.APA_ITEMS.forEach(function (x) { o.items[x[0]] = avg(function (a) { return a.items[x[0]]; }); });
+        AX3.APA_KS.forEach(function (x) { o.ks[x[0]] = avg(function (a) { return a.ks[x[0]]; }); });
+        by[uid][ph] = o;
+      });
     });
     return order.map(function (k) { return by[k]; });
   };
