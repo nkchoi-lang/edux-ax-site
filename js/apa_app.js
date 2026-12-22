@@ -273,7 +273,7 @@
       return '<div class="box" style="margin-top:14px"><div class="lab">' + esc(p.label) + ' 제출 ' + p.done + ' / ' + per + '</div><div class="xt"><table class="xtbl"><thead><tr><th>문제</th><th>제출 일시</th><th></th></tr></thead><tbody>' +
         rows.map(function (x, i) { return '<tr><td>문제 ' + (i + 1) + '</td><td>' + esc(fdt(x.submittedAt)) + '</td><td><button class="btn sm ghost" type="button" data-pdf="' + esc(x.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
         '</tbody></table></div>' +
-        (p.done >= per ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>' : '<p class="note">' + per + '문제를 모두 제출하면 평가 결과가 나옵니다.</p>') + '</div>';
+        (p.done < per ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : ST.isAdmin ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>' : '<p class="note">' + SENT + '</p>') + '</div>';
     }).join('');
   }
   function bindPdf() {
@@ -303,8 +303,8 @@
     h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가 · 문제 ' + Math.min(got + 1, per) + ' / ' + per : '응시 완료') + '</h3>' +
       '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>1차 ' + per + '문제, 2차 ' + per + '문제</b>를 풉니다. 문제은행(' + c.tasks.length + '개)에서 겹치지 않게 무작위로 출제됩니다.</li>' +
       '<li><b>문제당 제한 시간 ' + min + '분</b> — [평가 시작]을 누르는 순간부터 서버에서 잽니다. 문제와 문제 사이에는 쉴 수 있습니다.</li>' +
-      '<li><b>' + per + '문제를 모두 제출해야</b> 평가 결과(레벨)가 나옵니다. 응시 기간 안에 마쳐 주세요.</li>' +
-      '<li>AI와 대화는 최대 ' + c.limits.maxMsgs + '회, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
+      '<li><b>' + per + '문제를 모두 제출해 주세요.</b> 평가 결과는 담당자가 확인한 뒤 전달합니다. 응시 기간 안에 마쳐 주세요.</li>' +
+      '<li>AI와 대화는 <b>문제당 최대 ' + c.limits.maxMsgs + '회</b>, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
       '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다.</li></ul></div>';
     if (ST.canStart && !open_) {
@@ -483,7 +483,13 @@
     if (W.used >= lim.maxMsgs) { E.toast('대화 횟수를 모두 사용했습니다.'); return; }
     var conv = W.conv; W.pending = true; $('apaSend').disabled = true;
     W.msgs.push({ seq: -1, conv: conv, role: 'user', content: text }); inp.value = ''; inp.oninput(); paintMsgs();
-    var r = await A('apaChat', { aid: W.aid, conv: conv, text: text });
+    var aid = W.aid, r = await A('apaChat', { aid: aid, conv: conv, text: text });
+    for (var n = 1; n <= 3 && W && !W.done && r.code === 'busy'; n++) {
+      E.toast('AI 요청이 몰려 있습니다. 20초 뒤 자동으로 다시 보냅니다. (' + n + '/3)');
+      await sleep(20000);
+      if (!W || W.done) break;
+      r = await A('apaChat', { aid: aid, conv: conv, text: text });
+    }
     if (!W) return;
     W.msgs = W.msgs.filter(function (m) { return m.seq !== -1; });
     W.pending = false; $('apaSend').disabled = false;
@@ -545,9 +551,17 @@
     }
     setState(await A('apaState'));
     var per = (ST && ST.perPhase) || 1, got = (ST && ST.phaseCount && ST.phaseCount[ph]) || 0;
-    if (got >= per) { await renderPhase(ph, { done: true, auto: auto }); return; }
+    if (got >= per && ST.isAdmin) { await renderPhase(ph, { done: true, auto: auto }); return; }
+    if (got >= per) {
+      VIEW = 'entry';
+      root().innerHTML = head('제출이 완료되었습니다', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + SENT, false) +
+        '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" data-pdf="' + esc(p.aid) + '">마지막 결과물 PDF 받기</button><button class="btn" type="button" id="apaHome2">홈으로</button></div>';
+      bindPdf();
+      $('apaHome2').onclick = function () { VIEW = 'home'; E.home(); };
+      return;
+    }
     VIEW = 'entry';
-    root().innerHTML = head('문제 ' + got + ' / ' + per + ' 제출 완료', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + '남은 문제를 모두 제출하면 평가 결과가 나옵니다. 잠시 쉬었다가 이어서 해도 됩니다.', false) +
+    root().innerHTML = head('문제 ' + got + ' / ' + per + ' 제출 완료', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + '남은 문제를 이어서 풀어 주세요. 잠시 쉬었다가 해도 됩니다.', false) +
       '<div class="actions" style="margin-top:14px"><button class="btn" type="button" id="apaGoNext">다음 문제로</button><button class="btn ghost" type="button" data-pdf="' + esc(p.aid) + '">결과물 PDF 받기</button><button class="btn ghost" type="button" id="apaHome2">홈으로</button></div>';
     bindPdf();
     $('apaGoNext').onclick = function () { route(); };
@@ -568,6 +582,7 @@
       '<h4 class="rh">AI 활용 방식</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>결과</th><th>근거</th></tr></thead><tbody>' +
       r.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   }
+  var SENT = '모든 문제를 제출했습니다. 평가 결과는 담당자가 확인한 뒤 전달합니다.';
   /* 차수 결과: 채점 안 된 문제를 차례로 채점한 뒤(AI 호출), 종합과 문제별 결과를 보여 줍니다 */
   async function renderPhase(phase, o) {
     o = o || {};
@@ -672,7 +687,11 @@
       var btn = this, pr = $('apaProg'); btn.disabled = true; pr.hidden = false; var okN = 0, bad = 0;
       for (var i = 0; i < unscored.length; i++) {
         pr.textContent = '채점 중 ' + (i + 1) + ' / ' + unscored.length + ' — 이 화면을 닫지 마세요. (한 건에 1~3분)';
-        var r = await scoreOne(unscored[i].aid); if (r.ok) okN++; else { bad++; if (r.code === 'ai' && /키/.test(r.error || '')) { pr.textContent = r.error; break; } }
+        var r = await scoreOne(unscored[i].aid);
+        for (var n = 0; n < 2 && r.code === 'busy'; n++) { pr.textContent = 'AI 요청이 몰려 60초 기다립니다…'; await sleep(60000); r = await scoreOne(unscored[i].aid); }
+        if (r.ok) okN++;
+        else if (r.code === 'busy') { pr.textContent = 'AI 무료 한도에 걸려 ' + okN + '건 채점 후 멈췄습니다. 하루 한도라면 오후 5시 이후에 버튼을 다시 눌러 주세요. 남은 것만 채점합니다.'; btn.disabled = false; return; }
+        else { bad++; if (r.code === 'ai' && /키/.test(r.error || '')) { pr.textContent = r.error; break; } }
       }
       pr.textContent = '채점 완료 ' + okN + '건' + (bad ? ', 실패 ' + bad + '건(상세 화면에서 다시 시도)' : ''); await sleep(800); adminOpen();
     };

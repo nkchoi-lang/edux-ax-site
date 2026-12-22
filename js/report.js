@@ -170,7 +170,8 @@
     if (s1) sec += '<div class="rp-card"><h2>기본 진단 · 4개 역량 축 <span class="sub">Lv.' + s1.lv + ' · ' + f1(s1.pc) + '점</span></h2><div class="xt"><table><tbody>' +
       s1.areas.map(function (a) { return '<tr><td>' + esc(a.short) + '</td><td class="n"><b>' + f1(a.pc) + '</b></td><td style="width:42%"><div class="rp-bar"><i style="width:' + Math.min(100, a.pc).toFixed(1) + '%"></i></div></td></tr>'; }).join('') + '</tbody></table></div></div>';
     if (apa.length) sec += '<div class="rp-card"><h2>AI 활용도 평가</h2><div class="xt"><table><thead><tr><th>시점</th><th>레벨</th><th class="n">결과 점수</th><th class="n">AI 대비</th><th class="n">방식</th></tr></thead><tbody>' +
-      apa.map(function (r) { return '<tr><td>' + esc(r.label) + '</td><td>' + esc(r.level === 'REVIEW' ? '담당자 확인 중' : r.levelLabel) + '</td><td class="n"><b>' + f1(r.resultScore) + '</b></td><td class="n ' + (r.addedValue != null && r.addedValue >= 0 ? 'up' : 'dn') + '">' + (r.addedValue == null || isNaN(r.addedValue) ? '-' : sg(r.addedValue)) + '</td><td class="n">' + (r.methodCount != null ? r.methodCount + '/6 · ' + esc(r.methodGrade) : (r.methodGrade ? esc(r.methodGrade) : '-')) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+      apa.map(function (r) { return '<tr><td>' + esc(r.label) + '</td><td>' + esc(r.level === 'REVIEW' ? '담당자 확인 중' : r.levelLabel) + '</td><td class="n"><b>' + f1(r.resultScore) + '</b></td><td class="n ' + (r.addedValue != null && r.addedValue >= 0 ? 'up' : 'dn') + '">' + (r.addedValue == null || isNaN(r.addedValue) ? '-' : sg(r.addedValue)) + '</td><td class="n">' + (r.methodCount != null ? r.methodCount + '/6 · ' + esc(r.methodGrade) : (r.methodGrade ? esc(r.methodGrade) : '-')) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      apa.map(function (r) { var ul = function (t, l) { return l && l.length ? '<p style="margin:8px 0 2px"><b>' + esc(r.label) + ' ' + t + '</b></p><ul>' + l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }; return ul('잘한 점', r.strengths) + ul('보완·개선하면 좋은 점', r.improvements); }).join('') + '</div>';
     if (sec) h += '<div class="rp-grid" style="grid-template-columns:' + (s1 && apa.length ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)') + '">' + sec + '</div>';
 
     h += '<p class="rp-foot">· 점수는 각 평가의 4점·5점 만점을 100점으로 환산해 한눈에 보도록 한 값입니다. 평가 사이의 직접 비교용 점수가 아닙니다.<br>· 일부 AI 활용도 결과는 담당자 확인 후 달라질 수 있습니다.</p>';
@@ -286,7 +287,7 @@
   function apaOf(id) {
     return AP.apa.filter(function (x) { return String(x.uid) === id && x.complete && x.lv; })
       .sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); })
-      .map(function (x) { return { label: x.label || ({ pre: '1차', post: '2차', followup: '3차(이전 기록)' }[x.phase] || x.phase), level: 'L' + x.lv, methodCount: x.methodCount, levelLabel: LVNAME[x.lv] || '', methodGrade: x.methodGrade || '', resultScore: +x.resultScore, addedValue: x.addedValue === '' || x.addedValue == null ? null : +x.addedValue }; });
+      .map(function (x) { return { label: x.label || ({ pre: '1차', post: '2차', followup: '3차(이전 기록)' }[x.phase] || x.phase), level: 'L' + x.lv, methodCount: x.methodCount, strengths: x.strengths || [], improvements: x.improvements || [], levelLabel: LVNAME[x.lv] || '', methodGrade: x.methodGrade || '', resultScore: +x.resultScore, addedValue: x.addedValue === '' || x.addedValue == null ? null : +x.addedValue }; });
   }
   function custName(c) { var l = window.EDUXADM ? EDUXADM.customers() : []; var f = l.filter(function (x) { return x.code === c; })[0]; return c ? (f ? f.name : c) : '-'; }
 
@@ -295,7 +296,7 @@
     var rows = AP.members.map(function (m) { return { m: m, s1: AP.s1[m.id], p2: p2Of(m.id), apa: apaOf(m.id) }; })
       .filter(function (r) { return !q || (r.m.name + ' ' + r.m.id).toLowerCase().indexOf(q) >= 0; });
     var chip = function (on, t) { return '<span class="rp-badge' + (on ? ' ok' : '') + '">' + esc(t) + '</span> '; };
-    el.innerHTML = '<h2 style="font-size:20px">응시자별 개인 리포트</h2><p class="note">응시자별로 기본 진단·AI 리터러시 평가·AI 활용도 결과를 한 장으로 모아 보여 줍니다. 내용을 확인한 뒤 <b>인쇄 · PDF 저장</b>으로 내려받아 응시자에게 전달하세요. 응시자 본인에게는 이 종합 리포트가 보이지 않고, 각 평가 직후의 점수 화면만 보입니다.</p>' +
+    el.innerHTML = '<h2 style="font-size:20px">응시자별 개인 리포트</h2><p class="note">응시자별로 기본 진단·AI 리터러시 평가·AI 활용도 결과를 한 장으로 모아 보여 줍니다. 내용을 확인한 뒤 <b>인쇄 · PDF 저장</b>으로 내려받아 응시자에게 전달하세요. 응시자 본인에게는 이 종합 리포트가 보이지 않고, 기본 진단·AI 리터러시의 점수 화면만 보입니다. AI 활용도는 [AI 활용도 평가] 화면에서 먼저 채점해 주세요.</p>' +
       '<div class="noprint actions" style="margin:12px 0"><input id="apQ" placeholder="이름·아이디 검색" value="' + esc(AP.q) + '" style="max-width:260px" aria-label="검색"><button class="btn sm ghost" type="button" id="apReload">새로고침</button></div>' +
       '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>기본 진단</th><th>AI 리터러시 평가</th><th>AI 활용도</th><th></th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) {
