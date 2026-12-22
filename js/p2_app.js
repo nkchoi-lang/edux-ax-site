@@ -122,6 +122,13 @@
     if (!w || !w.start) return 'nodate';
     var t = Date.now(); return t < w.start ? 'before' : t > w.end ? 'closed' : 'open';
   }
+  /* 기본 진단(basic)·AI 활용도 1차(apa1) 응시 기간: 시작일을 비워 두면 언제나 open. 관리자는 제한 없음 */
+  function evalState(key) {
+    var sc = sched(), w = sc[key], n = sc.days || 5;
+    var state = 'open';
+    if (w && w.start && !isAdmin()) state = Date.now() < w.start ? 'before' : Date.now() > w.end ? 'closed' : 'open';
+    return { state: state, date: (w && w.date) || '', range: w && w.date ? ymd(w.date, 0) + ' ~ ' + ymd(w.date, n - 1) + ' (' + n + '일간)' : '' };
+  }
   function phaseLabel(ph) { return ph === 'pre' ? '1차 평가' : '2차 평가'; }
   function dueAt(recs) {   /* 2차 응시 가능 시각(2차 시작일). 해당 없으면 0 */
     var r = recs || [];
@@ -546,6 +553,7 @@
     mine: myRecs,
     setSched: function (o) { if (o && o.pre && o.post1) AX2.CFG.sched = o; },
     sched: sched,
+    evalState: evalState,
     allRecords: allRecs,
     setRecords: function (list) { save(K_REC, list || []); },
     recordsKey: K_REC

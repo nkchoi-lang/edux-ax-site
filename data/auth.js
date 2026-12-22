@@ -64,7 +64,7 @@
   function localSched() {
     var sv = {}; try { sv = JSON.parse(localStorage.getItem(LS_SCHED) || '{}') || {}; } catch (e) { sv = {}; }
     function one(v) { v = String(v || ''); if (!okDate(v)) return { date: '', start: 0, end: 0 }; var st = Date.parse(v + 'T00:00:00+09:00'); return { date: v, start: st, end: st + WIN_DAYS * 86400000 - 1 }; }
-    return { days: WIN_DAYS, pre: one(sv.pre || PRE_DEFAULT), post1: one(sv.post1) };
+    return { days: WIN_DAYS, pre: one(sv.pre || PRE_DEFAULT), post1: one(sv.post1), basic: one(sv.basic), apa1: one(sv.apa1), apa2: one(sv.apa2) };
   }
   function lcust(code) { return lget(LC).filter(function (c) { return c.code === code; })[0] || null; }
   function pubUser(m) {
@@ -198,14 +198,22 @@
       if (remote) return call({ action: 'adminP2Sched', token: s.token });
       return { ok: true, sched: localSched() };
     },
-    adminSetP2Sched: async function (pre, post1) {
+    adminSetP2Sched: async function (pre, post1, more) {
       var s = readSession();
       if (!s || s.user.role !== 'admin') return { ok: false, error: '관리자만 사용할 수 있습니다.' };
-      if (remote) return call({ action: 'adminSetP2Sched', token: s.token, pre: pre, post1: post1 });
+      if (remote) return call(Object.assign({ action: 'adminSetP2Sched', token: s.token, pre: pre, post1: post1 }, more || {}));
       pre = String(pre || '').trim(); post1 = String(post1 || '').trim();
       if (pre && !okDate(pre)) return { ok: false, error: '1차 평가 시작일 형식이 올바르지 않습니다.' };
       if (post1 && !okDate(post1)) return { ok: false, error: '2차 평가 시작일 형식이 올바르지 않습니다.' };
-      try { localStorage.setItem(LS_SCHED, JSON.stringify({ pre: pre, post1: post1 })); } catch (e) {}
+      var saved = {}; try { saved = JSON.parse(localStorage.getItem(LS_SCHED) || '{}') || {}; } catch (e) {}
+      var next = { pre: pre, post1: post1 };
+      var names = { basic: '기본 진단', apa1: 'AI 활용도 1차', apa2: 'AI 활용도 2차' }, keys = Object.keys(names);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], v = String(more && more[k] !== undefined ? more[k] : (saved[k] || '')).trim();
+        if (v && !okDate(v)) return { ok: false, error: names[k] + ' 시작일 형식이 올바르지 않습니다.' };
+        next[k] = v;
+      }
+      try { localStorage.setItem(LS_SCHED, JSON.stringify(next)); } catch (e) {}
       return { ok: true, sched: localSched() };
     },
     adminDeleteCustomer: async function (code) {

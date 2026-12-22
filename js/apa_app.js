@@ -291,13 +291,18 @@
     VIEW = 'entry';
     var c = ST.cfg, adm = ST.isAdmin, nx = ST.nextPhase;
     var min = ST.minutes, lv = ST.level;
+    var w = ST.window || { state: 'open' }, open_ = w.state === 'open';
+    var until = '';
+    if (w.date) { var p_ = w.date.split('-'), e_ = new Date(Date.UTC(+p_[0], +p_[1] - 1, +p_[2] + (w.days || 5) - 1)); until = w.date + ' ~ ' + e_.toISOString().slice(0, 10) + ' (' + (w.days || 5) + '일간)'; }
     var h = head('AI 활용도 평가', 'AI와 함께 실제 업무 문서를 만드는 열린 과제입니다. 결과물의 완성도와 AI를 다룬 방식을 함께 보고 레벨을 판정합니다.');
     h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가' : '응시 완료') + '</h3>' +
-      '<ul class="rules"><li><b>제한 시간 ' + min + '분</b>' + (lv ? ' (현재 확인된 레벨 ' + esc(LVN[lv]) + ' 기준)' : ' (레벨 정보가 없어 기본 시간)') + ' — 시간은 레벨에 따라 달라지며, [평가 시작]을 누르는 순간부터 서버에서 잽니다.</li>' +
+      '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>제한 시간 ' + min + '분</b>' + (lv ? ' (현재 확인된 레벨 ' + esc(LVN[lv]) + ' 기준)' : ' (레벨 정보가 없어 기본 시간)') + ' — 시간은 레벨에 따라 달라지며, [평가 시작]을 누르는 순간부터 서버에서 잽니다.</li>' +
       '<li>AI와 대화는 최대 ' + c.limits.maxMsgs + '회, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
       '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다. 1차·2차, 두 번 응시하며 과제는 문제은행(8개)에서 응시마다 다르게 출제됩니다.</li></ul></div>';
-    if (ST.canStart) {
+    if (ST.canStart && !open_) {
+      h += '<div class="err" role="alert" style="margin-top:14px">' + esc(w.error) + '</div>';
+    } else if (ST.canStart) {
       h += '<form class="form" id="apaEntry" autocomplete="off" onsubmit="return false" style="margin-top:14px"><div class="box">' +
         '<div class="row"><label for="apaJob">내 직무(한 줄)</label><input id="apaJob" type="text" maxlength="100" placeholder="예: 교육 콘텐츠 기획" style="font:inherit;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);color:var(--ink);box-sizing:border-box"></div>' +
         (adm ? '<div class="row" style="margin-top:10px"><label>관리자 시험 응시 옵션</label><div class="abar"><select id="apaAdmPh" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)">' +
@@ -571,9 +576,11 @@
       var a = ST.active, h = '';
       ST.past.forEach(function (p) { h += '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>'; });
       if (a) h += '<span class="chipx">' + esc(a.label) + ' ' + esc(STN[a.status] || '') + '</span>';
+      var w = ST.window || { state: 'open' }, shut = !a && ST.canStart && w.state !== 'open';
+      if (shut) h += '<span class="chipx">' + (w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
       if (!h) h = '<span class="chipx">미응시</span>';
       stEl.innerHTML = h;
-      if (btn) btn.textContent = a ? '이어서 진행' : ST.canStart ? 'AI 활용도 평가 시작' : '제출 내역 보기';
+      if (btn) btn.textContent = a ? '이어서 진행' : shut ? (ST.past.length ? '제출 내역 보기' : '응시 안내 보기') : ST.canStart ? 'AI 활용도 평가 시작' : '제출 내역 보기';
     }
     paint();
     if (!ST || Date.now() - STAT > 20000) A('apaState').then(function (r) { if (r.ok) { setState(r); } paint(); });

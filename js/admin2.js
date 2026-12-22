@@ -34,12 +34,20 @@
     var el = $('adMgmt'); if (!el) return;
     var ed = CU.filter(function (c) { return c.code === editCode; })[0] || { code: '', name: '', steps: { basic: true, p2: true, asset: false, apa: true }, active: true };
     var sc = SC || { days: 5, pre: { date: '' }, post1: { date: '' } };
-    var h = (msg ? '<div class="okmsg" style="margin:0 0 14px">' + esc(msg) + '</div>' : '') + '<h2 style="font-size:20px">AI 리터러시 평가 일정</h2>' +
-      '<p class="note">응시 기간은 <b>시작일부터 ' + (sc.days || 5) + '일간 고정</b>입니다. 기간이 시작되기 전과 끝난 뒤에는 새로 응시를 시작할 수 없습니다(이미 풀고 있던 응시는 제출 가능, 저장된 결과 보기는 계속 가능, 관리자 계정은 제한 없음). 시작일을 비워 두면 배포일이 적용됩니다. 이 평가는 1회만 응시합니다.</p>' +
+    var n = sc.days || 5;
+    function field(id, key, label, hint) {
+      var w = sc[key] || { date: '' };
+      return '<label for="' + id + '">' + label + ' <small>' + hint + '</small><input id="' + id + '" type="date" value="' + esc(w.date || '') + '">' +
+        '<small>평가 기간: ' + esc(rng(w, n)) + '</small></label>';
+    }
+    var h = (msg ? '<div class="okmsg" style="margin:0 0 14px">' + esc(msg) + '</div>' : '') + '<h2 style="font-size:20px">평가 일정</h2>' +
+      '<p class="note">응시 기간은 <b>시작일부터 ' + n + '일간 고정</b>입니다. 기간이 시작되기 전과 끝난 뒤에는 새로 응시를 시작할 수 없습니다(이미 풀고 있던 응시는 제출 가능, 저장된 결과 보기는 계속 가능, 관리자 계정은 제한 없음).</p>' +
       '<div class="box"><div class="row">' +
-      '<label for="scPre">평가 시작일 <small>비우면 배포일(2026-12-17)</small><input id="scPre" type="date" value="' + esc(sc.pre.date || '') + '"></label>' +
+      field('scBasic', 'basic', '기본 진단 시작일', '비우면 기간 제한 없음') +
+      field('scPre', 'pre', 'AI 리터러시 평가 시작일', '비우면 배포일(2026-12-17)') + '</div><div class="row">' +
+      field('scApa1', 'apa1', 'AI 활용도 1차 시작일', '비우면 기간 제한 없음') +
+      field('scApa2', 'apa2', 'AI 활용도 2차 시작일', '비우면 2차 응시 불가') +
       '<input id="scPost" type="hidden" value=""></div>' +
-      '<div class="note" id="scRange" style="margin:4px 0 0">평가 기간: ' + esc(rng(sc.pre, sc.days)) + '</div>' +
       '<div class="err" id="scErr" hidden></div>' +
       '<div class="actions"><button class="btn sm" type="button" id="scSave">일정 저장</button></div></div>' +
       '<h2 style="font-size:20px;margin-top:32px">고객사 관리</h2>' +
@@ -89,11 +97,11 @@
       if (b.id === 'cuCancel') { render(); return; }
       if (b.id === 'scSave') {
         var se = $('scErr'); se.hidden = true; b.disabled = true;
-        var rs = await AXAuth.adminSetP2Sched($('scPre').value, $('scPost').value);
+        var rs = await AXAuth.adminSetP2Sched($('scPre').value, $('scPost').value, { basic: $('scBasic').value, apa1: $('scApa1').value, apa2: $('scApa2').value });
         b.disabled = false;
         if (!(rs && rs.ok)) { se.textContent = (rs && rs.error) || '저장하지 못했습니다.'; se.hidden = false; return; }
         SC = rs.sched; if (window.EDUXP2 && EDUXP2.setSched) EDUXP2.setSched(rs.sched);
-        msg = '평가 일정을 저장했습니다. 평가 기간: ' + rng(SC.pre, SC.days) + '.'; render(); return;
+        msg = SC.apa1 ? '평가 일정을 저장했습니다.' : '서버가 이전 버전이라 리터러시 일정만 저장됐습니다. Apps Script를 새 버전으로 배포해 주세요.'; render(); return;
       }
       if (b.id === 'cuSave') {
         var er = $('cuErr'); er.hidden = true;

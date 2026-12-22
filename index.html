@@ -555,7 +555,7 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <div class="toast" id="toast" role="status"></div>
 
 <script src="data/config.js?v=1.3"></script>
-<script src="data/auth.js?v=1.8"></script>
+<script src="data/auth.js?v=1.9"></script>
 <script src="data/rubric_common.js?v=1.3"></script>
 <script src="data/bank_company.js?v=1.2"></script>
 <script src="data/bank_school.js?v=1.2"></script>
@@ -572,14 +572,14 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/p2/tset.js?v=1.4"></script>
 <script src="data/p2/logic.js?v=2.2"></script>
 <script src="data/p3_core.js?v=2.1"></script>
-<script src="js/p2_app.js?v=2.12"></script>
+<script src="js/p2_app.js?v=2.13"></script>
 <script src="js/p3_app.js?v=2.17"></script>
 <script src="js/steps.js?v=2.23"></script>
 <script src="js/sync.js?v=2.4"></script>
-<script src="js/admin2.js?v=2.36"></script>
-<script src="data/apa/core.js?v=1.2"></script>
-<script src="data/apa_local.js?v=1.0"></script>
-<script src="js/apa_app.js?v=1.10"></script>
+<script src="js/admin2.js?v=2.37"></script>
+<script src="data/apa/core.js?v=1.3"></script>
+<script src="data/apa_local.js?v=1.1"></script>
+<script src="js/apa_app.js?v=1.11"></script>
 <script src="js/report.js?v=1.8"></script>
 <script>
 {
@@ -745,6 +745,7 @@ if(answeredN()>0&&!st.done){$('bResume').hidden=false;$('bResume').textContent=`
 form.addEventListener('submit',e=>{e.preventDefault();
  const aud=audVal(),role=aud==='school'?roleVal():'',dept=aud==='company'?$('pDept').value:'';
  if(!aud||!hasBank(aud)||(aud==='school'&&!role))return;
+ if(window.EDUXP2&&basicShut())return;
  const prev=st.aud===aud&&st.sel.length===10?Object.fromEntries(st.sel.map(id=>{const it=bankOf(aud).find(x=>x.id===id);return [it?cellOf(it):-1,id]})):null;
  st={...fresh(),aud,role,dept,name:$('pName').value.trim(),sel:draw(aud,role,dept,prev)};
  if(st.sel.length!==10){$('bankErr').hidden=false;return}
@@ -988,7 +989,7 @@ $('bCopy').addEventListener('click',async()=>{
  toast(ok?'결과 요약을 복사했습니다':'자동 복사가 막혀 있어요. 아래 텍스트를 선택해 복사하세요');
 });
 $('bReview').addEventListener('click',()=>{st.done=false;st.i=0;save();renderQ();show('vQuiz')});
-$('bRestart').addEventListener('click',()=>{const keep={aud:st.aud,role:st.role,name:st.name,dept:st.dept,sel:st.sel};st={...fresh(),...keep};save();$('bResume').hidden=true;$('pName').value=st.name;$('pDept').value=st.dept;syncForm();show('vStart')});
+$('bRestart').addEventListener('click',()=>{if(basicShut())return;const keep={aud:st.aud,role:st.role,name:st.name,dept:st.dept,sel:st.sel};st={...fresh(),...keep};save();$('bResume').hidden=true;$('pName').value=st.name;$('pDept').value=st.dept;syncForm();show('vStart')});
 
 /* ===== 로그인·회원가입·관리자 ===== */
 const CSV_BOM='﻿';
@@ -1055,12 +1056,14 @@ function setHubWho(){$('who').textContent=SESS?SESS.user.name+(SESS.user.role===
 function renderHome(){
  setHubWho();
  $('hHello').textContent=`${SESS.user.name}님, 안녕하세요`;
- const done=finished(),prog=answeredN();
- $('hSt1').innerHTML=done?`<span class="chipx on">완료 ✓ Lv.${calc().lv} · ${calc().pt.toFixed(1)}점</span>`:prog>0?`<span class="chipx">진행 중 ${prog}/${N}</span>`:'<span class="chipx">미응시</span>';
+ const done=finished(),prog=answeredN(),bw=EDUXP2.evalState('basic'),bShut=bw.state!=='open';
+ $('hSt1').innerHTML=bShut&&!done&&!prog?(bw.state==='before'?`<span class="chipx">${+bw.date.slice(5,7)}/${+bw.date.slice(8,10)}부터 가능</span>`:'<span class="chipx">기간 종료</span>'):done?`<span class="chipx on">완료 ✓ Lv.${calc().lv} · ${calc().pt.toFixed(1)}점</span>`:prog>0?`<span class="chipx">진행 중 ${prog}/${N}</span>`:'<span class="chipx">미응시</span>';
  $('hGo1').textContent=done?'다시 진단하기':prog>0?'이어서 진단하기':'기본 진단 시작';
+ $('hGo1').hidden=bShut&&(done||!prog||bw.state==='before');
  $('hRes1').hidden=!done;
  const s2=EDUXP2.status();
  $('hSt2').innerHTML=['pre'].concat(s2.post1?['post1']:[]).concat(s2.post2?['post2']:[]).map(k=>{if(s2[k])return `<button type="button" class="chipx on" data-ph="${k}" title="결과 보기">${PH[k]} ✓ 결과</button>`;
+  if(k==='pre'&&s2.preWin==='before'){const d=EDUXP2.sched().pre.date;return `<span class="chipx">${+d.slice(5,7)}/${+d.slice(8,10)}부터 가능</span>`}
   if(k==='pre'&&s2.preWin==='closed')return `<span class="chipx" title="평가 응시 기간이 끝났습니다">기간 종료</span>`;
   if(k==='post1'&&s2.pre&&s2.postWin==='nodate')return `<span class="chipx" title="관리자가 2차 평가 일정을 지정하면 응시할 수 있습니다">2차 · 일정 준비 중</span>`;
   if(k==='post1'&&s2.pre&&s2.postWin==='closed')return `<span class="chipx" title="2차 평가 응시 기간이 끝났습니다">2차 · 기간 종료</span>`;
@@ -1074,6 +1077,7 @@ function renderHome(){
  $('hAdminCard').hidden=!(SESS&&SESS.user.role==='admin');
 }
 function goHome(){renderHome();show('vHome')}
+function basicShut(){const w=EDUXP2.evalState('basic');if(w.state==='open')return false;toast(w.state==='before'?`기본 진단은 ${w.date}부터 응시할 수 있습니다.`:'기본 진단 응시 기간이 끝났습니다.');return true}
 $('hGo1').addEventListener('click',()=>{if(answeredN()>0&&!st.done&&IT.length===N)$('bResume').click();else show('vStart')});
 $('hRes1').addEventListener('click',()=>{setWho();renderResult();show('vResult');submitResult()});
 $('hGo2').addEventListener('click',()=>EDUXP2.open());
