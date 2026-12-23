@@ -81,6 +81,7 @@
 .apa .hid{position:fixed;left:-99999px;top:0}\
 .apa .rkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}.apa .rkpi div{background:var(--soft);border-radius:12px;padding:12px 14px}.apa .rkpi b{display:block;font-size:26px;font-family:Manrope,Pretendard,sans-serif;line-height:1.2}.apa .rkpi span{font-size:13px;color:var(--sub)}\
 .apa .rh{font-size:15px;margin:16px 0 4px}\
+.apa .stg{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}\
 @media(min-width:1101px) and (max-width:1380px){.apa .work{grid-template-columns:176px minmax(0,.8fr) minmax(0,1.7fr) 224px;gap:10px}.apa .col{padding:12px}.apa .timer{font-size:30px}}\
 @media(max-width:1100px){.apa .work{grid-template-columns:1fr}.apa .col.side .sta{flex:none;height:90px;min-height:90px}.apa .col{height:auto;min-height:0}.apa .msgs{max-height:60vh}.apa .pv{min-height:420px}.apa .cmp{grid-template-columns:1fr}}';
   function injectCss() {
@@ -273,7 +274,9 @@
       return '<div class="box" style="margin-top:14px"><div class="lab">' + esc(p.label) + ' 제출 ' + p.done + ' / ' + per + '</div><div class="xt"><table class="xtbl"><thead><tr><th>문제</th><th>제출 일시</th><th></th></tr></thead><tbody>' +
         rows.map(function (x, i) { return '<tr><td>문제 ' + (i + 1) + '</td><td>' + esc(fdt(x.submittedAt)) + '</td><td><button class="btn sm ghost" type="button" data-pdf="' + esc(x.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
         '</tbody></table></div>' +
-        (p.done < per ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : ST.isAdmin ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>' : '<p class="note">' + SENT + '</p>') + '</div>';
+        (ST.isAdmin ? (p.done < per ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>') :
+          (p.done < per && !p.releasedCount ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : (p.done >= per ? stageBar(p.stage) : '') +
+            (p.releasedCount ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + esc(p.label) + ' 평가 결과 보기</button></div>' : '<p class="note">' + SENT + '</p>'))) + '</div>';
     }).join('');
   }
   function bindPdf() {
@@ -303,7 +306,7 @@
     h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가 · 문제 ' + Math.min(got + 1, per) + ' / ' + per : '응시 완료') + '</h3>' +
       '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>1차 ' + per + '문제, 2차 ' + per + '문제</b>를 풉니다. 문제은행(' + c.tasks.length + '개)에서 겹치지 않게 무작위로 출제됩니다.</li>' +
       '<li><b>문제당 제한 시간 ' + min + '분</b> — [평가 시작]을 누르는 순간부터 서버에서 잽니다. 문제와 문제 사이에는 쉴 수 있습니다.</li>' +
-      '<li><b>' + per + '문제를 모두 제출해 주세요.</b> 평가 결과는 담당자가 확인한 뒤 전달합니다. 응시 기간 안에 마쳐 주세요.</li>' +
+      '<li><b>' + per + '문제를 모두 제출해 주세요.</b> 평가 결과는 시험 종료 후 3일 이내에 공개하며, 이 화면에서 확인할 수 있습니다. 응시 기간 안에 마쳐 주세요.</li>' +
       '<li>AI와 대화는 <b>문제당 최대 ' + c.limits.maxMsgs + '회</b>, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
       '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다.</li></ul></div>';
@@ -554,7 +557,7 @@
     if (got >= per && ST.isAdmin) { await renderPhase(ph, { done: true, auto: auto }); return; }
     if (got >= per) {
       VIEW = 'entry';
-      root().innerHTML = head('제출이 완료되었습니다', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + SENT, false) +
+      root().innerHTML = head('제출이 완료되었습니다', (auto ? '시간 종료로 자동 제출되었습니다. ' : '') + SENT, false) + stageBar('submitted') +
         '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" data-pdf="' + esc(p.aid) + '">마지막 결과물 PDF 받기</button><button class="btn" type="button" id="apaHome2">홈으로</button></div>';
       bindPdf();
       $('apaHome2').onclick = function () { VIEW = 'home'; E.home(); };
@@ -582,7 +585,13 @@
       '<h4 class="rh">AI 활용 방식</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>결과</th><th>근거</th></tr></thead><tbody>' +
       r.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   }
-  var SENT = '모든 문제를 제출했습니다. 평가 결과는 담당자가 확인한 뒤 전달합니다.';
+  var SENT = '모든 문제를 제출했습니다. 평가 결과는 시험 종료 후 3일 이내에 공개하며, 이 화면에서 확인할 수 있습니다.';
+  var STAGE = { progress: '문제 푸는 중', submitted: '제출 완료', grading: '채점 중', released: '결과 공개' };
+  /* 제출 완료 → 채점 중 → 결과 공개 */
+  function stageBar(st) {
+    var order = ['submitted', 'grading', 'released'], at = order.indexOf(st);
+    return '<div class="stg" aria-label="진행 상태: ' + esc(STAGE[st] || '') + '">' + order.map(function (k, i) { return '<span class="chipx' + (i <= at ? ' on' : '') + '"' + (i === at ? ' aria-current="step"' : '') + '>' + (i < at || (i === at && st === 'released') ? '✓ ' : '') + STAGE[k] + '</span>'; }).join('<span class="muted">→</span>') + '</div>';
+  }
   /* 차수 결과: 채점 안 된 문제를 차례로 채점한 뒤(AI 호출), 종합과 문제별 결과를 보여 줍니다 */
   async function renderPhase(phase, o) {
     o = o || {};
@@ -591,7 +600,7 @@
     wait('결과를 불러오는 중입니다…');
     var st = await A('apaPhaseResult', { phase: phase }), bad = null;
     if (!st.ok) { root().innerHTML = head(ttl) + fail(st); bindHome(); return; }
-    var todo = st.done >= st.total ? st.tasks.filter(function (t) { return !t.result; }) : [];
+    var adm = !!(ST && ST.isAdmin), todo = adm && st.done >= st.total ? st.tasks.filter(function (t) { return !t.result; }) : [];
     for (var i = 0; i < todo.length; i++) {
       wait((o.auto ? '시간이 끝나 자동으로 제출되었습니다. ' : '') + 'AI가 결과물을 평가하는 중입니다 — 문제 ' + todo[i].seq + ' (' + (i + 1) + ' / ' + todo.length + '). 몇 분 걸립니다. 이 화면을 닫지 마세요.');
       var m = await A('apaMine', { aid: todo[i].aid });
@@ -603,7 +612,7 @@
     if (todo.length) st = await A('apaPhaseResult', { phase: phase });
     if (!st.ok) { root().innerHTML = head(ttl) + fail(st); bindHome(); return; }
     setState(await A('apaState'));
-    var body = st.summary ? summaryBox(st) : '<div class="box"><div class="lab">평가</div>' + (st.done < st.total ? '<p class="note">' + st.total + '문제를 모두 제출하면 결과가 나옵니다. (' + st.done + ' / ' + st.total + ')</p>' : fail(bad) + '<div class="actions"><button class="btn" type="button" id="apaRetry">다시 평가하기</button></div>') + '</div>';
+    var body = st.summary ? summaryBox(st) : !adm ? '<div class="box"><div class="lab">' + esc(st.label) + ' 평가</div>' + stageBar(st.stage) + '<p class="note">' + (st.tasks.some(function (t) { return t.result; }) ? '공개된 문제별 결과는 아래에서 확인할 수 있습니다.' : '아직 공개된 결과가 없습니다.') + '</p></div>' : '<div class="box"><div class="lab">평가</div>' + (st.done < st.total ? '<p class="note">' + st.total + '문제를 모두 제출하면 결과가 나옵니다. (' + st.done + ' / ' + st.total + ')</p>' : fail(bad) + '<div class="actions"><button class="btn" type="button" id="apaRetry">다시 평가하기</button></div>') + '</div>';
     body += st.tasks.map(function (t) { return t.result ? '<details style="margin-top:10px"><summary><b>문제 ' + t.seq + ' · ' + esc(t.title) + '</b> — ' + esc(t.result.level === 'REVIEW' ? '담당자 확인' : t.result.levelLabel) + ' · ' + esc(t.result.resultScore) + '점</summary>' + resultBox(t.result) + '<div class="actions" style="margin-top:8px"><button class="btn sm ghost" type="button" data-pdf="' + esc(t.aid) + '">결과물 PDF 받기</button></div></details>' : ''; }).join('');
     root().innerHTML = head(ttl, o.done ? '수고하셨습니다. 문제별 결과물은 PDF로 받아 보관할 수 있습니다.' : '', !o.done) + body +
       (o.done ? '<div class="actions" style="margin-top:14px"><button class="btn ghost" type="button" id="apaHome2">홈으로</button></div>' : '');
@@ -627,7 +636,7 @@
       if (!ST) { stEl.innerHTML = '<span class="chipx">불러오는 중</span>'; return; }
       var a = ST.active, h = '';
       var per = ST.perPhase || 1;
-      (ST.phases || []).forEach(function (p) { h += p.done >= per ? '<span class="chipx on">' + esc(p.label) + ' ✓ 제출</span>' : '<span class="chipx">' + esc(p.label) + ' ' + p.done + ' / ' + per + ' 제출</span>'; });
+      (ST.phases || []).forEach(function (p) { h += p.done >= per || p.releasedCount ? '<span class="chipx on">' + esc(p.label) + ' ' + (ST.isAdmin ? '✓ 제출' : p.stage === 'released' ? '✓ 결과 공개' : p.stage === 'grading' ? '채점 중' : '✓ 제출') + '</span>' : '<span class="chipx">' + esc(p.label) + ' ' + p.done + ' / ' + per + ' 제출</span>'; });
       if (a) h += '<span class="chipx">' + esc(a.label) + ' 문제 ' + (a.seq || 1) + ' ' + esc(STN[a.status] || '') + '</span>';
       var w = ST.window || { state: 'open' }, shut = !a && ST.canStart && w.state !== 'open';
       if (shut && !(w.state === 'off' && ST.past.length)) h += '<span class="chipx">' + (w.state === 'off' ? '제공 안 함' : w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
@@ -656,18 +665,20 @@
     var el = $('adApa'), rows = AD.rows.slice(), f = AD.filter;
     var sub = rows.filter(function (x) { return x.status === 'submitted'; }), unscored = rows.filter(function (x) { return x.status === 'submitted' && !x.scored; }), review = rows.filter(function (x) { return x.needsReview; });
     var shown = rows.filter(function (x) { return (!f.ph || x.phase === f.ph) && (!f.lv || String(x.lv) === f.lv) && (!f.stt || (f.stt === 'review' ? x.needsReview : f.stt === 'unscored' ? (x.status === 'submitted' && !x.scored) : x.status === f.stt)); });
+    var ready = (AD.phases || []).filter(function (p) { return p.complete && !p.released; });
     var dist = [0, 0, 0, 0, 0]; (AD.phases || []).forEach(function (p) { if (p.complete) dist[p.lv || 0]++; });
     var tot = dist.reduce(function (a, b) { return a + b; }, 0), cols = ['#9aa0ac', '#cfd3dc', '#ffd84a', '#8bc34a', '#2e9d5f'];
     var h = '<h2 style="font-size:20px">AI 활용도 평가</h2><p class="note">응시 기록은 담당자의 구글 드라이브 폴더에 파일로 저장되고, 이 목록은 시트의 요약을 보여 줍니다. AI 채점 결과는 참고용이며, 사람 검토 점수를 따로 저장해 최종 판정에 씁니다.</p>' +
       '<div class="kpis"><div class="kpi"><b class="num">' + rows.length + '</b><span>전체 응시</span></div><div class="kpi"><b class="num">' + sub.length + '</b><span>제출 완료</span></div><div class="kpi"><b class="num">' + unscored.length + '</b><span>채점 대기</span></div><div class="kpi"><b class="num">' + review.length + '</b><span>사람 검토 필요</span></div></div>' +
       '<div class="lvbar" title="레벨 분포">' + (tot ? dist.map(function (n, i) { return n ? '<i style="width:' + n / tot * 100 + '%;background:' + cols[i] + '" title="' + (i ? LVN[i] : '사람 검토') + ' ' + n + '명"></i>' : ''; }).join('') : '') + '</div>' +
       '<div class="note" style="font-size:13px">' + (tot ? [1, 2, 3, 4].map(function (i) { return LVN[i] + ' ' + dist[i]; }).join(' · ') + (dist[0] ? ' · 사람 검토 ' + dist[0] : '') : '5문제를 모두 채점한 차수가 아직 없습니다.') + '</div>' +
-      ((AD.phases || []).length ? '<h3 style="margin:16px 0 4px;font-size:15px">차수별 종합 (사람 · 차수)</h3><div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>제출</th><th>채점</th><th>종합 레벨</th><th>평균 점수</th></tr></thead><tbody>' +
-        AD.phases.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.customer) + '</td><td>' + esc(p.label) + '</td><td class="c">' + p.done + ' / ' + p.total + '</td><td class="c">' + p.scored + ' / ' + p.total + '</td><td>' + (p.complete ? levelChip(p) : '<span class="muted">미완료</span>') + '</td><td class="c">' + (p.complete ? esc(p.resultScore) : '-') + '</td></tr>'; }).join('') + '</tbody></table></div><h3 style="margin:16px 0 0;font-size:15px">문제별 응시 기록</h3>' : '') +
+      ((AD.phases || []).length ? '<h3 style="margin:16px 0 4px;font-size:15px">차수별 종합 (사람 · 차수)</h3><div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>제출</th><th>채점</th><th>종합 레벨</th><th>평균 점수</th><th>결과 공개</th></tr></thead><tbody>' +
+        AD.phases.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.customer) + '</td><td>' + esc(p.label) + '</td><td class="c">' + p.done + ' / ' + p.total + '</td><td class="c">' + p.scored + ' / ' + p.total + '</td><td>' + (p.complete ? levelChip(p) : '<span class="muted">미완료</span>') + '</td><td class="c">' + (p.complete ? esc(p.resultScore) : '-') + '</td><td>' + releaseCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div><h3 style="margin:16px 0 0;font-size:15px">문제별 응시 기록</h3>' : '') +
       '<div class="abar" style="margin-top:12px"><select id="apaFph" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">시점 전체</option>' + Object.keys(PHN).map(function (k) { return '<option value="' + k + '"' + (f.ph === k ? ' selected' : '') + '>' + PHN[k] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFlv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">레벨 전체</option>' + [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (f.lv === String(n) ? ' selected' : '') + '>' + LVN[n] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFst" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">상태 전체</option><option value="working"' + (f.stt === 'working' ? ' selected' : '') + '>진행 중</option><option value="submitted"' + (f.stt === 'submitted' ? ' selected' : '') + '>제출 완료</option><option value="unscored"' + (f.stt === 'unscored' ? ' selected' : '') + '>채점 대기</option><option value="review"' + (f.stt === 'review' ? ' selected' : '') + '>검토 필요</option></select>' +
-      '<button class="btn sm" type="button" id="apaScoreAll"' + (unscored.length ? '' : ' disabled') + '>채점 대기 ' + unscored.length + '건 채점</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
+      '<button class="btn sm" type="button" id="apaScoreAll"' + (unscored.length ? '' : ' disabled') + '>채점 대기 ' + unscored.length + '건 채점</button><button class="btn sm ghost" type="button" id="apaAnsDown"' + (unscored.length ? '' : ' disabled') + '>답안 내려받기</button><button class="btn sm ghost" type="button" id="apaScoreUp">점수 올리기</button><input type="file" id="apaScoreFile" accept=".json,application/json" hidden>' +
+      '<button class="btn sm" type="button" id="apaRelAll"' + (ready.length ? '' : ' disabled') + '>채점 완료 ' + ready.length + '건 공개</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
       '<div class="note" id="apaProg" hidden></div>' +
       '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>문제</th><th>직무</th><th>상태</th><th>레벨</th><th>결과점수</th><th>부가가치</th><th>표시</th><th></th></tr></thead><tbody>' +
       (shown.length ? shown.map(function (x) {
@@ -695,7 +706,54 @@
       }
       pr.textContent = '채점 완료 ' + okN + '건' + (bad ? ', 실패 ' + bad + '건(상세 화면에서 다시 시도)' : ''); await sleep(800); adminOpen();
     };
-    el.onclick = function (e) { var b = e.target.closest('[data-open]'); if (b) adminDetail(b.getAttribute('data-open')); };
+    function prog(t) { var pr = $('apaProg'); pr.hidden = false; pr.textContent = t; }
+    $('apaAnsDown').onclick = async function () {
+      this.disabled = true; prog('답안을 모으는 중입니다… 이 화면을 닫지 마세요.');
+      var r = await A('apaAdminAnswers');
+      this.disabled = false;
+      if (!r.ok) { prog(r.error); return; }
+      E.download('AI활용도_답안_' + E.stampName() + '.json', JSON.stringify(r.pack, null, 1), 'application/json;charset=utf-8');
+      prog('답안 ' + r.pack.items.length + '건을 내려받았습니다. 이름·아이디는 들어 있지 않습니다. 채점이 끝나면 [점수 올리기]로 결과 파일을 올려 주세요.');
+    };
+    $('apaScoreUp').onclick = function () { $('apaScoreFile').click(); };
+    $('apaScoreFile').onchange = async function () {
+      var file = this.files && this.files[0], data = null; this.value = '';
+      if (!file) return;
+      try { data = JSON.parse(await file.text()); } catch (e) {}
+      if (!data || data.kind !== 'eduxapa-scores' || !Array.isArray(data.items) || !data.items.length) { prog('점수 파일이 아닙니다. 채점 결과 파일(eduxapa-scores)을 골라 주세요.'); return; }
+      var okN = 0, bad = [];
+      for (var i = 0; i < data.items.length; i += 5) {
+        prog('점수 올리는 중 ' + i + ' / ' + data.items.length + '건 — 이 화면을 닫지 마세요.');
+        var r = await A('apaAdminImport', { rubricVersion: data.rubricVersion, grader: data.grader, items: data.items.slice(i, i + 5) });
+        if (!r.ok) { prog(r.error + (okN ? ' (앞의 ' + okN + '건은 저장됨)' : '')); return; }
+        okN += r.done; bad = bad.concat(r.failed || []);
+      }
+      var msg = '점수 ' + okN + '건을 저장했습니다. 확인한 뒤 [공개]를 눌러야 응시자에게 보입니다.' + (bad.length ? ' 실패 ' + bad.length + '건: ' + bad.slice(0, 3).map(function (x) { return x.aid + ' (' + x.error + ')'; }).join(', ') : '');
+      await adminOpen(); if ($('apaProg')) prog(msg);
+    };
+    async function release(body, btn) {
+      btn.disabled = true; prog('처리하는 중입니다…');
+      var r = await A('apaAdminRelease', body);
+      if (!r.ok && r.code === 'partial' && window.confirm(r.error + ' 제출한 문제의 결과만 공개할까요?')) { body.partial = true; r = await A('apaAdminRelease', body); }
+      if (!r.ok) { prog(r.error); btn.disabled = false; return; }
+      E.toast(body.on === false ? '공개를 취소했습니다' : r.count + '건을 공개했습니다'); adminOpen();
+    }
+    $('apaRelAll').onclick = function () { if (window.confirm('채점이 끝난 ' + ready.length + '건의 결과를 응시자에게 공개할까요?')) release({ all: true }, this); };
+    el.onclick = function (e) {
+      var rb = e.target.closest('[data-rel]');
+      if (rb) {
+        var p = AD.phases[+rb.getAttribute('data-rel')], on = !p.released;
+        if (window.confirm((p.name || '') + ' · ' + p.label + ' 결과를 ' + (on ? '응시자에게 공개할까요?' : '공개 취소할까요?'))) release({ uid: p.uid, phase: p.phase, on: on }, rb);
+        return;
+      }
+      var b = e.target.closest('[data-open]'); if (b) adminDetail(b.getAttribute('data-open'));
+    };
+  }
+  function releaseCell(p) {
+    var i = AD.phases.indexOf(p);
+    if (p.released) return '<span class="tag">공개됨</span> <button class="btn sm ghost" type="button" data-rel="' + i + '">취소</button>';
+    if (p.scored < p.done) return '<span class="muted">채점 전</span>';
+    return '<button class="btn sm" type="button" data-rel="' + i + '">공개' + (p.complete ? '' : ' (' + p.done + '/' + p.total + ')') + '</button>';
   }
   async function scoreOne(aid) {
     var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) return g;
