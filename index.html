@@ -572,15 +572,15 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/p2/tset.js?v=1.4"></script>
 <script src="data/p2/logic.js?v=2.2"></script>
 <script src="data/p3_core.js?v=2.1.1"></script>
-<script src="js/p2_app.js?v=2.14"></script>
-<script src="js/p3_app.js?v=2.18"></script>
+<script src="js/p2_app.js?v=2.15"></script>
+<script src="js/p3_app.js?v=2.19"></script>
 <script src="js/steps.js?v=2.23"></script>
 <script src="js/sync.js?v=2.4"></script>
 <script src="js/admin2.js?v=2.39"></script>
 <script src="data/apa/core.js?v=1.7"></script>
 <script src="data/apa_local.js?v=1.2"></script>
-<script src="js/apa_app.js?v=1.20"></script>
-<script src="js/report.js?v=1.9"></script>
+<script src="js/apa_app.js?v=1.21"></script>
+<script src="js/report.js?v=1.10"></script>
 <script>
 {
 const AX=window.AX||{banks:{},TIERS:[],CELL_TYPES:[],PATS:{},grade:()=>({met:[],lv:1,notes:[]})};
@@ -707,16 +707,26 @@ const isDone=k=>{const it=IT[k];if(!it)return false;const a=String(st.ans[k]||''
 const answeredN=()=>IT.filter((x,k)=>isDone(k)).length;
 const tierName=t=>(TIER[t-1]||{}).name||'';
 
-/* 화면마다 주소(#…)를 남겨 새로고침해도 그 화면이 다시 열리고, 뒤로가기는 앱 안의 이전 화면으로 갑니다 */
+/* 일반 웹페이지처럼: 화면이 바뀔 때마다 방문 기록을 한 칸씩 남깁니다(뒤로가기=직전 화면, 새로고침=보던 화면).
+   주소에는 큰 화면 이름만 보이고, 문항 번호·탭·상세 대상 같은 위치는 방문 기록(history.state)에만 담습니다. */
 const ROUTE={vHome:'',vAdmin:'admin',vStart:'basic',vQuiz:'quiz',vResult:'result',vP2:'literacy',vAsset:'asset',vApa:'apa',vReport:'report'};
-let routing=false,curView='';
-const hashUrl=h=>location.pathname+location.search+(h?'#'+h:'');
-function show(id){curView=id;for(const v of ['vAuth','vHome','vAdmin','vStart','vQuiz','vResult','vP2','vAsset','vApa','vReport'])$(v).hidden=v!==id;window.scrollTo(0,0);
- if(routing&&location.hash.slice(1)!==ROUTE[id])history.pushState(null,'',hashUrl(ROUTE[id]))}
+let routing=false,restoring=false,pending=0,curView='',seq=0,dir=-1;   /* seq: 방문 기록에서의 순번, dir: 마지막 이동 방향 */
+const hashUrl=p=>location.pathname+location.search+(p?'#'+p.split('/')[0]:'');
+const herePath=()=>history.state&&history.state.p!=null?history.state.p:location.hash.slice(1);
+function curPath(){
+ if(curView==='vAuth')return $('fSignup').hidden?'':'signup';
+ const s=curView==='vQuiz'?String(st.i+1):curView==='vAdmin'?EDUXP3.path():curView==='vP2'?EDUXP2.path():curView==='vApa'?EDUXAPA.path():'';
+ return (ROUTE[curView]||'')+(s?'/'+s:'');
+}
+/* 한 번의 조작에서 여러 번 불려도 방문 기록은 한 칸만 남깁니다 */
+function mark(){if(!routing||pending)return;pending=setTimeout(()=>{pending=0;if(restoring)return;const p=curPath();if(p!==herePath())history.pushState({p,n:++seq},'',hashUrl(p))},0)}
+addEventListener('click',()=>{restoring=false},true);
+addEventListener('keydown',()=>{restoring=false},true);
+function show(id){curView=id;for(const v of ['vAuth','vHome','vAdmin','vStart','vQuiz','vResult','vP2','vAsset','vApa','vReport'])$(v).hidden=v!==id;window.scrollTo(0,0);mark()}
 function setWho(){$('who').textContent=[AUD[st.aud],st.aud==='school'?ROLE[st.role]:st.dept,st.name].filter(Boolean).join(' · ')}
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2200)};
 /* 통합판: AI 리터러시 평가(js/p2_app.js)·실무 자산/관리자(js/p3_app.js)가 쓰는 공통 도구 */
-const EDUXAPI=window.EDUX={$,esc,toast,show,SESS,
+const EDUXAPI=window.EDUX={$,esc,toast,show,SESS,changed:()=>mark(),
  download:(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},
  toCSV:rows=>toCSV(rows),stampName:()=>stampName(),home:()=>goHome(),
  step1:()=>{if(!finished())return null;const r=calc();return {pt:r.pt,pc:r.pc,lv:r.lv,reach:r.reach,areas:r.area.map(a=>({short:AREAS[a.k].s,pc:a.pc,pt:a.pt})),best:r.flat?null:{up:AREAS[r.best.k].up},weak:r.flat?null:{down:AREAS[r.weak.k].down}}}};
@@ -801,7 +811,7 @@ function renderQ(){
   ta.addEventListener('dragover',e=>e.preventDefault());ta.addEventListener('contextmenu',e=>e.preventDefault());
   $('hint').textContent='짧은 서술 문항입니다. 정해진 정답 문장은 없고, 핵심 포인트가 들어 있는지를 평가합니다. 길게 쓰지 않아도 됩니다.';
  }
- navState();
+ navState();mark();
 }
 $('bPrev').addEventListener('click',()=>{clearTimeout(timer);save();if(st.i>0){st.i--;save();renderQ();window.scrollTo(0,0)}});
 $('bNext').addEventListener('click',()=>{clearTimeout(timer);save();if(st.i<N-1){st.i++;save();renderQ();window.scrollTo(0,0)}else finish()});
@@ -1006,7 +1016,7 @@ const setErr=(id,m)=>{const e=$(id);e.textContent=m||'';e.hidden=!m};
 function tab(which){
  const login=which==='login';
  $('tabLogin').setAttribute('aria-selected',login);$('tabSignup').setAttribute('aria-selected',!login);
- $('fLogin').hidden=!login;$('fSignup').hidden=login;setErr('lErr','');setErr('sErr','');
+ $('fLogin').hidden=!login;$('fSignup').hidden=login;setErr('lErr','');setErr('sErr','');mark();
 }
 $('tabLogin').addEventListener('click',()=>{tab('login');$('aOk').hidden=true});
 $('tabSignup').addEventListener('click',()=>{tab('signup');$('aOk').hidden=true});
@@ -1038,7 +1048,7 @@ $('fSignup').addEventListener('submit',async e=>{e.preventDefault();setErr('sErr
 
 if(SESS){
  $('acct').hidden=false;$('bAdmin').hidden=SESS.user.role!=='admin';
- $('bLogout').addEventListener('click',async()=>{await AXAuth.logout();EDUXSYNC.clear();history.replaceState(null,'',hashUrl(''));location.reload()});
+ $('bLogout').addEventListener('click',async()=>{await AXAuth.logout();EDUXSYNC.clear();history.replaceState({p:'',n:seq},'',hashUrl(''));location.reload()});
  $('bAdmin').addEventListener('click',async()=>{
   show('vAdmin');setErr('adErr','');$('stMem').textContent='-';$('stRes').textContent='-';
   EDUXP3.adminOpen();
@@ -1095,32 +1105,39 @@ $('bResHome').addEventListener('click',goHome);
 $('brandHome').addEventListener('click',()=>{if(SESS)goHome()});
 EDUXP2.init(EDUXAPI);EDUXP3.init(EDUXAPI);EDUXSTEPS.init(EDUXAPI);EDUXSYNC.init(EDUXAPI);EDUXADM.init(EDUXAPI);EDUXAPA.init(EDUXAPI);EDUXREPORT.init(EDUXAPI);
 
-/* 주소(#…)에 해당하는 화면을 다시 엽니다. 열 수 없는 화면이면 홈으로 */
-function openRoute(h){
- const admin=SESS.user.role==='admin';
- if(h==='admin'&&admin){const t=EDUXP3.savedTab();$('bAdmin').click();EDUXP3.restoreTab(t)}
+/* 방문 기록의 위치를 다시 엽니다. boot=새로고침. 더는 열 수 없는 화면(이미 제출한 문항 등)은 뒤로가기에서 건너뜁니다 */
+function openRoute(path,boot){
+ const [h,...rest]=path.split('/');
+ clearTimeout(pending);pending=0;
+ if(!SESS){tab(h==='signup'?'signup':'login');show('vAuth');restoring=true;return}
+ const admin=SESS.user.role==='admin',quizLive=!st.done&&st.sel.length===10&&IT.length===N;
+ const ok=h===''||h==='basic'||h==='asset'||h==='apa'||h==='report'||(h==='admin'&&admin)||(h==='quiz'&&quizLive)||(h==='result'&&finished())||(h==='literacy'&&EDUXP2.can(rest));
+ if(!ok){if(!boot){history.go(dir);return}history.replaceState({p:'',n:seq},'',hashUrl(''));goHome();restoring=true;return}
+ if(h==='')goHome();
+ else if(h==='admin'){if(curView!=='vAdmin')$('bAdmin').click();EDUXP3.go(rest)}
  else if(h==='basic')show('vStart');
- else if(h==='quiz'&&!st.done&&st.sel.length===10&&IT.length===N){setWho();renderQ();show('vQuiz')}
- else if(h==='result'&&finished())$('hRes1').click();
- else if(h==='literacy')EDUXP2.restore();
+ else if(h==='quiz'){st.i=Math.min(N-1,Math.max(0,(parseInt(rest[0],10)||1)-1));save();setWho();renderQ();show('vQuiz')}
+ else if(h==='result')$('hRes1').click();
+ else if(h==='literacy')EDUXP2.go(rest);
  else if(h==='asset')EDUXP3.openAssets();
- else if(h==='apa')EDUXAPA.open();
- else if(h==='report')EDUXREPORT.open();
- else{history.replaceState(null,'',hashUrl(''));goHome()}
+ else if(h==='apa'){if(rest[0]==='result')EDUXAPA.openResult(rest[1]);else EDUXAPA.open()}
+ else EDUXREPORT.open();
+ restoring=true;
 }
-addEventListener('popstate',()=>{
- if(!SESS||!routing)return;
- const h=location.hash.slice(1);
- if(h&&!Object.values(ROUTE).includes(h))return;
+addEventListener('popstate',e=>{
+ if(!routing)return;
+ const p=e.state&&e.state.p!=null?e.state.p:location.hash?null:'';
+ if(p===null)return;
+ const n=e.state&&e.state.n||0;dir=n>seq?1:-1;seq=n;
  /* AI 활용도 평가를 푸는 중에는 화면을 벗어나지 않습니다(시간이 계속 흐르고 작성 내용이 사라질 수 있음) */
- if(curView==='vApa'&&EDUXAPA.working()){history.pushState(null,'',hashUrl('apa'));toast('평가 중에는 뒤로가기를 사용할 수 없습니다. 제출한 뒤 이동해 주세요.');return}
+ if(curView==='vApa'&&EDUXAPA.working()){history.pushState({p:'apa',n:++seq},'',hashUrl('apa'));toast('평가 중에는 뒤로가기를 사용할 수 없습니다. 제출한 뒤 이동해 주세요.');return}
  document.querySelectorAll('.ovl,.xmodal').forEach(m=>m.remove());
- openRoute(h);
+ openRoute(p,false);
 });
 
 /* 첫 화면 결정: 로그인 전 → 로그인, 이후 → 홈(새로고침이면 보던 화면) */
-if(!SESS)show('vAuth');
-else{const go=()=>{const h=location.hash.slice(1);renderHome();show('vHome');routing=true;if(h)openRoute(h);if(finished()&&!st.saved)submitResult()};
+if(!SESS){const p=herePath();show('vAuth');if(p==='signup')tab('signup');seq=history.state&&history.state.n||0;history.replaceState({p:curPath(),n:seq},'',hashUrl(curPath()));routing=true}
+else{const go=()=>{const p=herePath();renderHome();show('vHome');seq=history.state&&history.state.n||0;history.replaceState({p,n:seq},'',hashUrl(p));routing=true;if(p)openRoute(p,true);if(finished()&&!st.saved)submitResult()};
  const regrade=()=>(SEC&&st.done&&IT.length===N&&answeredN()===N&&!revOk())?ensureRev():null;
  EDUXSYNC.pull().then(regrade,regrade).then(go,go)}
 }

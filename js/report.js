@@ -292,6 +292,7 @@
   function custName(c) { var l = window.EDUXADM ? EDUXADM.customers() : []; var f = l.filter(function (x) { return x.code === c; })[0]; return c ? (f ? f.name : c) : '-'; }
 
   function apList() {
+    E.changed();
     var el = $('adPeople'), q = AP.q.trim().toLowerCase();
     var rows = AP.members.map(function (m) { return { m: m, s1: AP.s1[m.id], p2: p2Of(m.id), apa: apaOf(m.id) }; })
       .filter(function (r) { return !q || (r.m.name + ' ' + r.m.id).toLowerCase().indexOf(q) >= 0; });
@@ -310,18 +311,18 @@
     el.querySelectorAll('[data-pid]').forEach(function (b) { b.onclick = function () { AP.sel = b.getAttribute('data-pid'); apDetail(); }; });
   }
   async function apDetail() {
-    ensureCss();
+    ensureCss(); E.changed();
     var el = $('adPeople'), m = AP.members.filter(function (x) { return x.id === AP.sel; })[0] || { id: AP.sel, name: AP.sel };
     var apa = apaOf(m.id);
     el.innerHTML = '<div class="rp">' + build({ s1: AP.s1[m.id] || null, p2: p2Of(m.id), apa: apa, name: m.name, admin: true }) + '</div>';
-    $('rpBack').onclick = apList;
+    $('rpBack').onclick = function () { AP.sel = null; apList(); };
     $('rpPrint').onclick = function () { try { window.print(); } catch (e) {} };
     window.scrollTo(0, 0);
   }
   async function adminOpen() {
     var el = $('adPeople'); ensureCss();
     el.innerHTML = '<p class="sub"><span class="spin"></span> 응시자 결과를 모으는 중입니다…</p>';
-    await apLoad(false); AP.sel = null; apList();
+    await apLoad(false); if (AP.sel) apDetail(); else apList();
   }
 
   async function open() {
@@ -337,5 +338,5 @@
     window.scrollTo(0, 0);
   }
 
-  window.EDUXREPORT = { init: function (edux) { E = edux; $root = $('rptApp'); }, open: open, adminOpen: adminOpen, corp: corp, corpBind: corpBind, _build: build };
+  window.EDUXREPORT = { init: function (edux) { E = edux; $root = $('rptApp'); }, open: open, adminOpen: adminOpen, adminPath: function () { return AP.sel ? encodeURIComponent(AP.sel) : ''; }, adminSet: function (p) { AP.sel = p[0] ? decodeURIComponent(p[0]) : null; }, corp: corp, corpBind: corpBind, _build: build };
 })();

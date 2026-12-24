@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var E = null, $root = null;
-  var K_REC = 'ax4-p2-records', K_DRAFT = 'ax4-p2-draft:', K_VIEW = 'ax4-p2-view';
+  var K_REC = 'ax4-p2-records', K_DRAFT = 'ax4-p2-draft:';
   var AIX = { on: false, sample: null, use: true };
   var S = { view: 'setup', p: { code: '', org: '', job: '', domain: 'plan', phase: 'pre', set: '' }, txt: {}, pick: { key: '', custom: '' }, ev: { e1: {}, e2: {}, e3: {}, e4: {} }, idx: 0, res: null };
   var MEM = {};
@@ -154,6 +154,13 @@
     return '<li><b>' + lab + ' 기간:</b> ' + (x && x.date ? ymd(x.date, 0) + ' ~ ' + ymd(x.date, n - 1) + ' (' + n + '일간)' + (Date.now() > x.end && !isAdmin() ? ' · <b>종료</b>' : '') : (ph === 'pre' ? '일정 준비 중' : '일정이 정해지면 안내됩니다')) + '</li>';
   }
   function fmtDay(t) { var d = new Date(t), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '.' + z(d.getMonth() + 1) + '.' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  /* 저장해 둔 답안으로 이어서 풀기 */
+  async function resume(view, idx) {
+    var d = load(draftKey(), null); if (!d || !d.p || d.p.code !== uid()) { S.view = 'setup'; render(); return; }
+    S.p = d.p; S.txt = d.txt || {}; S.pick = d.pick || { key: '', custom: '' }; S.ev = d.ev || { e1: {}, e2: {}, e3: {}, e4: {} };
+    S.idx = Math.max(0, Math.min(idx != null ? idx : d.idx || 0, 7));
+    if (!(await loadItems())) return; saveDraft(); go(view);
+  }
   function renderSetup() {
     var mine = myRecs(), d = load(draftKey(), null);
     if (d && (!d.p || d.p.code !== uid())) d = null;
@@ -200,7 +207,7 @@
     $('p2home').onclick = function () { E.home(); };
     var rs = $('p2resume');
     if (rs) {
-      rs.onclick = async function () { S.p = d.p; S.txt = d.txt || {}; S.pick = d.pick || { key: '', custom: '' }; S.ev = d.ev || { e1: {}, e2: {}, e3: {}, e4: {} }; S.idx = Math.min(d.idx || 0, 7); if (!(await loadItems())) return; saveDraft(); go('quiz'); };
+      rs.onclick = function () { resume('quiz'); };
       $('p2drop').onclick = function () { del(draftKey()); renderSetup(); };
     }
     var st = $('p2start');
@@ -338,6 +345,7 @@
       pc.addEventListener('input', function () { S.pick.custom = pc.value; saveDraft(); refresh(); repick(); });
     }
     refresh();
+    E.changed();
     $('p2prev').onclick = function () { S.idx--; saveDraft(); renderQuiz(); window.scrollTo(0, 0); };
     $('p2exit').onclick = function () { saveDraft(); E.toast('작성 내용을 저장했습니다. 홈에서 이어서 진행할 수 있어요.'); E.home(); };
     nx.onclick = async function () {
@@ -524,11 +532,11 @@
   }
 
   function render() {
-    try { sessionStorage.setItem(K_VIEW, JSON.stringify({ uid: uid(), view: S.view, phase: S.res && S.res.phase })); } catch (e) {}
     if (S.view === 'setup') renderSetup();
     else if (S.view === 'quiz') renderQuiz();
     else if (S.view === 'evidence') renderEvidence();
     else if (S.view === 'result') renderResult();
+    E.changed();
   }
 
   /* ---------- 공개 API ---------- */
@@ -543,14 +551,13 @@
       } catch (e) {}
     },
     open: function () { if (S.view !== 'quiz' && S.view !== 'evidence') S.view = 'setup'; render(); E.show('vP2'); },
-    /* 새로고침 뒤 보던 화면 복원: 결과는 그 결과를, 풀던 중이면 저장해 둔 답안으로 이어서 */
-    restore: function () {
-      if (S.view === 'result' && S.res) { render(); E.show('vP2'); return; }
-      var last = {}; try { last = JSON.parse(sessionStorage.getItem(K_VIEW) || '{}') || {}; } catch (e) {}
-      if (last.view === 'result' && last.uid === uid() && myRecs().some(function (r) { return r.phase === last.phase; })) { this.openResult(last.phase); return; }
-      var mid = last.uid === uid() && (last.view === 'quiz' || last.view === 'evidence');
-      this.open();
-      var rs = $('p2resume'); if (mid && rs) rs.click();
+    /* 방문 기록(뒤로가기·새로고침)에서 쓰는 현재 위치 */
+    path: function () { return S.view === 'quiz' ? 'q/' + (S.idx + 1) : S.view === 'evidence' ? 'evidence' : S.view === 'result' && S.res ? 'result/' + S.res.phase : ''; },
+    can: function (p) { return (p[0] !== 'q' && p[0] !== 'evidence') || !!load(draftKey(), null); },
+    go: function (p) {
+      if (p[0] === 'result') { this.openResult(p[1]); return; }
+      if (p[0] === 'q' || p[0] === 'evidence') { E.show('vP2'); resume(p[0] === 'q' ? 'quiz' : 'evidence', p[0] === 'q' ? (parseInt(p[1], 10) || 1) - 1 : null); return; }
+      S.view = 'setup'; render(); E.show('vP2');
     },
     openResult: function (phase) { S.res = { code: uid(), phase: phase }; S.view = 'result'; render(); E.show('vP2'); },
     status: function () {

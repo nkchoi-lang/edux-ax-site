@@ -220,6 +220,7 @@
 
   /* ---------- 관리자: 자산 아카이브 ---------- */
   function renderArchive() {
+    E.changed();
     var el = $('adAssets'), all = assetsAll(AD.src === 'demo' || AD.src === 'both'), approved = all.filter(function (a) { return a.status === 'approved'; });
     if (AD.src === 'demo') { all = AX3.demoAssets(); approved = all; }
     var q = AD.q.trim().toLowerCase();
@@ -284,7 +285,7 @@
   var NEEDS_APA = { dash: 1, roi: 1, assets: 1, report: 1, corp: 1 };
   async function selectTab(t) {
     AD.tab = t;
-    try { sessionStorage.setItem('ax4-admin-tab', t); } catch (e) {}
+    E.changed();
     Object.keys(PANELS).forEach(function (k) { $(PANELS[k]).hidden = k !== t; });
     $('adTabs').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-t') === t); });
     if (NEEDS_APA[t]) {
@@ -306,14 +307,21 @@
   window.EDUXP3 = {
     init: function (edux) { E = edux; },
     openAssets: function () { AS.result = null; renderAssets(); E.show('vAsset'); },
-    /* 새로고침 뒤 보던 관리자 탭 복원 */
-    savedTab: function () { try { return sessionStorage.getItem('ax4-admin-tab') || ''; } catch (e) { return ''; } },
-    restoreTab: function (t) {
-      if (PANELS[t] && t !== AD.tab) selectTab(t);
+    /* 방문 기록(뒤로가기·새로고침): 관리자 탭과 그 안의 위치 */
+    path: function () {
+      var t = AD.tab || 'sum', d = t === 'apa' && window.EDUXAPA ? EDUXAPA.adminPath() : t === 'people' ? EDUXREPORT.adminPath() : t === 'assets' && AD.open ? AD.open : '';
+      return t + (d ? '/' + d : '');
+    },
+    go: function (p) {
+      var t = PANELS[p[0]] ? p[0] : 'sum', rest = p.slice(1);
+      if (t === 'apa' && window.EDUXAPA && EDUXAPA.adminSet(rest) && AD.tab === 'apa') return;
+      if (t === 'people') EDUXREPORT.adminSet(rest);
+      if (t === 'assets') AD.open = rest[0] || null;
+      selectTab(t);
     },
     myAssetCount: function () { return assetsAll(false).filter(function (a) { return a.authorId === uid(); }).length; },
     adminOpen: function () {
-      if (!AD.wired) { AD.wired = true; $('adTabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (b) selectTab(b.getAttribute('data-t')); }); }
+      if (!AD.wired) { AD.wired = true; $('adTabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; AD.open = null; if (window.EDUXAPA) EDUXAPA.adminReset(); EDUXREPORT.adminSet([]); selectTab(b.getAttribute('data-t')); }); }
       selectTab('sum');
       /* 서버 모드: 전체 기록·회원·고객사를 불러온 뒤 현재 탭을 다시 그립니다 */
       Promise.all([window.EDUXSYNC ? EDUXSYNC.pull() : null, window.EDUXADM ? EDUXADM.load() : null]).then(function () {

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var E = null, ST = null, STAT = 0, W = null, tm = null, saveTm = null, AD = { rows: null, cfg: null, filter: { ph: '', lv: '', stt: '' } };
-  var VIEW = 'home', ADM = { phase: '', level: 0 };
+  var VIEW = 'home', PAGE = '', ADM = { phase: '', level: 0 };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return E.esc(s == null ? '' : s); }
@@ -251,7 +251,7 @@
   function fail(r) { return '<div class="err" role="alert">' + esc((r && r.error) || '처리하지 못했습니다. 다시 시도해 주세요.') + '</div>'; }
 
   async function open() {
-    injectCss(); stopTimers(); E.show('vApa'); busy();
+    PAGE = ''; injectCss(); stopTimers(); E.show('vApa'); busy();
     var r = setState(await A('apaState'));
     if (!r.ok) { root().innerHTML = head('AI 활용도 평가') + fail(r); bindHome(); return; }
     await Promise.all([loadLib('marked'), loadLib('purify')]).catch(function () {});
@@ -259,6 +259,7 @@
   }
   function route() {
     var a = ST.active;
+    PAGE = ''; E.changed();
     if (!a) return viewEntry();
     if (a.status === 'entered') return viewSurvey();
     if (a.status === 'surveyed') return viewIntro();
@@ -601,7 +602,7 @@
   }
   /* 차수 결과: 채점 안 된 문제를 차례로 채점한 뒤(AI 호출), 종합과 문제별 결과를 보여 줍니다 */
   async function renderPhase(phase, o) {
-    o = o || {};
+    o = o || {}; PAGE = phase; E.changed();
     var ttl = o.done ? '제출이 완료되었습니다' : 'AI 활용도 평가 결과';
     function wait(m) { root().innerHTML = head(ttl, '', false) + '<p class="thinking"><span class="spin"></span>' + esc(m) + '</p>'; }
     wait('결과를 불러오는 중입니다…');
@@ -660,13 +661,14 @@
     if (!r.level) return '<span class="muted">-</span>';
     return '<b>' + esc(LEVEL_OF[r.level] || r.level) + '</b>';
   }
+  function backToList() { AD.aid = null; adminOpen(); }
   async function adminOpen() {
     injectCss(); var el = $('adApa'); if (!el) return;
     el.classList.add('apa'); el.innerHTML = '<p class="thinking"><span class="spin"></span>불러오는 중…</p>';
     await Promise.all([loadLib('marked'), loadLib('purify')]).catch(function () {});
     var r = await A('apaAdminList');
     if (!r.ok) { el.innerHTML = fail(r); return; }
-    AD.rows = r.rows; AD.phases = r.phases || []; AD.cfg = r.cfg; adminList();
+    AD.rows = r.rows; AD.phases = r.phases || []; AD.cfg = r.cfg; if (AD.aid) adminDetail(AD.aid); else adminList();
   }
   /* 관리자 목록은 두 단계입니다: 고객사 목록(AD.cust === null) → 고객사 하나의 평가자·응시 기록('' 는 고객사 미지정) */
   function custLabel(c) { return c || '고객사 미지정'; }
@@ -695,6 +697,7 @@
       }).join('') : '<tr><td colspan="8" class="muted">아직 응시 기록이 없습니다.</td></tr>') + '</tbody></table></div>';
   }
   function adminList() {
+    AD.aid = null; E.changed();
     var el = $('adApa'), f = AD.filter, inCust = AD.cust != null;
     function mine(x) { return !inCust || (x.customer || '') === AD.cust; }
     var rows = AD.rows.filter(mine), phases = (AD.phases || []).filter(mine);
@@ -955,8 +958,9 @@
       '<div class="score"><h3 style="margin:10px 0 0;font-size:15px">결과물 평가 (0~3점)</h3>' + r7 + '<h3 style="margin:14px 0 0;font-size:15px">AI 활용 방식 (핵심 결정 6가지)</h3>' + k6 + '</div>';
   }
   async function adminDetail(aid) {
+    AD.aid = aid; E.changed();
     var el = $('adApa'); el.innerHTML = '<p class="thinking"><span class="spin"></span>불러오는 중…</p>';
-    var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) { el.innerHTML = fail(g) + '<button class="btn sm ghost" type="button" id="apaBack">← 목록</button>'; $('apaBack').onclick = adminOpen; return; }
+    var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) { el.innerHTML = fail(g) + '<button class="btn sm ghost" type="button" id="apaBack">← 목록</button>'; $('apaBack').onclick = backToList; return; }
     var rec = g.rec, a = rec.att, sc = rec.score || {}, cfg = g.cfg, sub = a.submission, base = sc.baseline, ai = sc.ai, hu = sc.human, run = hu || ai;
     var ev = a.events || {}, sv = a.survey || {};
     var h = '<div class="apa-top"><h2 style="font-size:20px;margin:0">' + esc(a.name) + ' · ' + esc(PHN[a.phase] || a.phase) + '</h2><button class="btn sm ghost" type="button" id="apaBack">← 목록</button></div>' +
@@ -983,7 +987,7 @@
       var cf = renderInto($('apaPvC'), (sub ? sub.content : (a.editor && a.editor.content)) || '', cl), bf = base ? renderInto($('apaPvB'), base.content, 'document') : null;
       setTimeout(function () { cf(); if (bf) bf(); }, 700);
     });
-    $('apaBack').onclick = adminOpen;
+    $('apaBack').onclick = backToList;
     var msg = $('apaMsg');
     $('apaRescore').onclick = async function () {
       this.disabled = true; msg.hidden = false; msg.textContent = 'AI가 채점하는 중입니다… (1~3분)';
@@ -994,7 +998,7 @@
     $('apaPdf').onclick = async function () { this.disabled = true; try { await loadLib('pdf'); await savePdf((sub ? sub.content : (a.editor && a.editor.content)) || '', cl, 'AI활용도_' + a.name + '_' + (PHN[a.phase] || a.phase)); } catch (e) { E.toast('PDF를 만들지 못했습니다.'); } this.disabled = false; };
     $('apaDel').onclick = async function () {
       if (!window.confirm('이 응시 기록(대화·결과물·점수)을 삭제합니다. 드라이브 파일은 휴지통으로 이동합니다. 계속할까요?')) return;
-      var r = await A('apaAdminDelete', { aid: aid }); if (!r.ok) { E.toast(r.error); return; } E.toast('삭제했습니다'); adminOpen();
+      var r = await A('apaAdminDelete', { aid: aid }); if (!r.ok) { E.toast(r.error); return; } E.toast('삭제했습니다'); backToList();
     };
     var sr = $('apaSaveRev');
     if (sr) sr.onclick = async function () {
@@ -1012,6 +1016,18 @@
     init: function (edux) { E = edux; },
     open: open,
     working: function () { return !!W; },
+    /* 방문 기록(뒤로가기·새로고침): 응시자 결과 화면, 관리자 고객사·상세 */
+    path: function () { return PAGE ? 'result/' + PAGE : ''; },
+    openResult: async function (phase) { await open(); if (!W) renderPhase(phase, {}); },
+    adminPath: function () { return (AD.cust != null ? 'c/' + encodeURIComponent(AD.cust) : '') + (AD.aid ? (AD.cust != null ? '/' : '') + 'a/' + encodeURIComponent(AD.aid) : ''); },
+    adminReset: function () { AD.aid = null; },
+    adminSet: function (p) {   /* 목록으로 돌아가는 이동은 이미 받은 자료로 바로 그립니다(true) */
+      var i = p.indexOf('a');
+      AD.cust = p[0] === 'c' ? decodeURIComponent(p[1] || '') : null;
+      AD.aid = i === 0 || i === 2 ? decodeURIComponent(p[i + 1] || '') : null;
+      if (AD.aid || !AD.rows || !$('adApa') || !$('adApa').innerHTML) return false;
+      adminList(); return true;
+    },
     homeStatus: homeStatus,
     adminOpen: adminOpen,
     /* 관리자 성과 화면용: 전체 기록 내보내기 행(첫 줄 = 머리글) */
