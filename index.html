@@ -572,14 +572,14 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/p2/tset.js?v=1.4"></script>
 <script src="data/p2/logic.js?v=2.2"></script>
 <script src="data/p3_core.js?v=2.1.1"></script>
-<script src="js/p2_app.js?v=2.13"></script>
-<script src="js/p3_app.js?v=2.17"></script>
+<script src="js/p2_app.js?v=2.14"></script>
+<script src="js/p3_app.js?v=2.18"></script>
 <script src="js/steps.js?v=2.23"></script>
 <script src="js/sync.js?v=2.4"></script>
 <script src="js/admin2.js?v=2.39"></script>
 <script src="data/apa/core.js?v=1.7"></script>
 <script src="data/apa_local.js?v=1.2"></script>
-<script src="js/apa_app.js?v=1.19"></script>
+<script src="js/apa_app.js?v=1.20"></script>
 <script src="js/report.js?v=1.9"></script>
 <script>
 {
@@ -707,7 +707,12 @@ const isDone=k=>{const it=IT[k];if(!it)return false;const a=String(st.ans[k]||''
 const answeredN=()=>IT.filter((x,k)=>isDone(k)).length;
 const tierName=t=>(TIER[t-1]||{}).name||'';
 
-function show(id){for(const v of ['vAuth','vHome','vAdmin','vStart','vQuiz','vResult','vP2','vAsset','vApa','vReport'])$(v).hidden=v!==id;window.scrollTo(0,0)}
+/* 화면마다 주소(#…)를 남겨 새로고침해도 그 화면이 다시 열리고, 뒤로가기는 앱 안의 이전 화면으로 갑니다 */
+const ROUTE={vHome:'',vAdmin:'admin',vStart:'basic',vQuiz:'quiz',vResult:'result',vP2:'literacy',vAsset:'asset',vApa:'apa',vReport:'report'};
+let routing=false,curView='';
+const hashUrl=h=>location.pathname+location.search+(h?'#'+h:'');
+function show(id){curView=id;for(const v of ['vAuth','vHome','vAdmin','vStart','vQuiz','vResult','vP2','vAsset','vApa','vReport'])$(v).hidden=v!==id;window.scrollTo(0,0);
+ if(routing&&location.hash.slice(1)!==ROUTE[id])history.pushState(null,'',hashUrl(ROUTE[id]))}
 function setWho(){$('who').textContent=[AUD[st.aud],st.aud==='school'?ROLE[st.role]:st.dept,st.name].filter(Boolean).join(' · ')}
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2200)};
 /* 통합판: AI 리터러시 평가(js/p2_app.js)·실무 자산/관리자(js/p3_app.js)가 쓰는 공통 도구 */
@@ -1033,7 +1038,7 @@ $('fSignup').addEventListener('submit',async e=>{e.preventDefault();setErr('sErr
 
 if(SESS){
  $('acct').hidden=false;$('bAdmin').hidden=SESS.user.role!=='admin';
- $('bLogout').addEventListener('click',async()=>{await AXAuth.logout();EDUXSYNC.clear();location.reload()});
+ $('bLogout').addEventListener('click',async()=>{await AXAuth.logout();EDUXSYNC.clear();history.replaceState(null,'',hashUrl(''));location.reload()});
  $('bAdmin').addEventListener('click',async()=>{
   show('vAdmin');setErr('adErr','');$('stMem').textContent='-';$('stRes').textContent='-';
   EDUXP3.adminOpen();
@@ -1090,9 +1095,32 @@ $('bResHome').addEventListener('click',goHome);
 $('brandHome').addEventListener('click',()=>{if(SESS)goHome()});
 EDUXP2.init(EDUXAPI);EDUXP3.init(EDUXAPI);EDUXSTEPS.init(EDUXAPI);EDUXSYNC.init(EDUXAPI);EDUXADM.init(EDUXAPI);EDUXAPA.init(EDUXAPI);EDUXREPORT.init(EDUXAPI);
 
-/* 첫 화면 결정: 로그인 전 → 로그인, 이후 → 홈 */
+/* 주소(#…)에 해당하는 화면을 다시 엽니다. 열 수 없는 화면이면 홈으로 */
+function openRoute(h){
+ const admin=SESS.user.role==='admin';
+ if(h==='admin'&&admin){const t=EDUXP3.savedTab();$('bAdmin').click();EDUXP3.restoreTab(t)}
+ else if(h==='basic')show('vStart');
+ else if(h==='quiz'&&!st.done&&st.sel.length===10&&IT.length===N){setWho();renderQ();show('vQuiz')}
+ else if(h==='result'&&finished())$('hRes1').click();
+ else if(h==='literacy')EDUXP2.restore();
+ else if(h==='asset')EDUXP3.openAssets();
+ else if(h==='apa')EDUXAPA.open();
+ else if(h==='report')EDUXREPORT.open();
+ else{history.replaceState(null,'',hashUrl(''));goHome()}
+}
+addEventListener('popstate',()=>{
+ if(!SESS||!routing)return;
+ const h=location.hash.slice(1);
+ if(h&&!Object.values(ROUTE).includes(h))return;
+ /* AI 활용도 평가를 푸는 중에는 화면을 벗어나지 않습니다(시간이 계속 흐르고 작성 내용이 사라질 수 있음) */
+ if(curView==='vApa'&&EDUXAPA.working()){history.pushState(null,'',hashUrl('apa'));toast('평가 중에는 뒤로가기를 사용할 수 없습니다. 제출한 뒤 이동해 주세요.');return}
+ document.querySelectorAll('.ovl,.xmodal').forEach(m=>m.remove());
+ openRoute(h);
+});
+
+/* 첫 화면 결정: 로그인 전 → 로그인, 이후 → 홈(새로고침이면 보던 화면) */
 if(!SESS)show('vAuth');
-else{const go=()=>{renderHome();show('vHome');if(finished()&&!st.saved)submitResult()};
+else{const go=()=>{const h=location.hash.slice(1);renderHome();show('vHome');routing=true;if(h)openRoute(h);if(finished()&&!st.saved)submitResult()};
  const regrade=()=>(SEC&&st.done&&IT.length===N&&answeredN()===N&&!revOk())?ensureRev():null;
  EDUXSYNC.pull().then(regrade,regrade).then(go,go)}
 }

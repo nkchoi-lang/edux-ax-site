@@ -419,12 +419,20 @@
       '<div class="note" id="apaWhyCnt" style="font-size:12.5px;margin-top:6px">0 / 300자</div><button class="btn" type="button" id="apaSubmit">제출하기</button></section></div>';
     root().classList.add('wk');
     $('apaEd').value = (a.editor && a.editor.content) || '';
-    paintLayout(); paintConvs(); paintMsgs();
+    unkeep(); paintLayout(); paintConvs(); paintMsgs();
     wireWork();
     document.addEventListener('visibilitychange', onVis);
     hold(true);
     tick(); tm = setInterval(tick, 1000);
     saveTm = setInterval(function () { if (W && W.dirty) save('auto'); }, 30000);
+  }
+  /* 새로고침해도 방금 쓴 글이 남도록 이 탭에 임시 보관합니다(서버 자동 저장은 30초마다) */
+  function keep() { if (!W || W.done) return; try { sessionStorage.setItem('apa-keep:' + W.aid, JSON.stringify({ ed: $('apaEd').value, why: $('apaWhy').value })); } catch (e) {} }
+  function unkeep() {
+    var k = null; try { k = JSON.parse(sessionStorage.getItem('apa-keep:' + W.aid) || 'null'); } catch (e) {}
+    if (!k) return;
+    if (k.why) { $('apaWhy').value = k.why; $('apaWhyCnt').textContent = k.why.length + ' / 300자'; }
+    if (typeof k.ed === 'string' && k.ed !== $('apaEd').value) { $('apaEd').value = k.ed; W.dirty = true; $('apaSaved').textContent = '저장 대기'; }
   }
   function paintLayout() { var ln = $('apaLyName'); if (ln) ln.textContent = W.layout === 'slides' ? '발표형' : '문서형'; root().querySelectorAll('[data-ly]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-ly') === W.layout); }); }
   function paintConvs() {
@@ -448,10 +456,10 @@
     inp.addEventListener('paste', function (e) { var t = (e.clipboardData && e.clipboardData.getData('text')) || ''; W.ev.pastes.push({ where: 'chat', size: t.length, at: new Date().toISOString() }); });
     var ed = $('apaEd');
     ed.addEventListener('paste', function (e) { var t = (e.clipboardData && e.clipboardData.getData('text')) || ''; W.ev.pastes.push({ where: 'editor', size: t.length, at: new Date().toISOString() }); });
-    ed.oninput = function () { W.dirty = true; $('apaSaved').textContent = '저장 대기'; };
+    ed.oninput = function () { W.dirty = true; $('apaSaved').textContent = '저장 대기'; keep(); };
     $('apaSend').onclick = send;
     $('apaSubmit').onclick = confirmSubmit;
-    $('apaWhy').addEventListener('input', function () { $('apaWhyCnt').textContent = this.value.length + ' / 300자'; $('apaWhyErr').hidden = true; });
+    $('apaWhy').addEventListener('input', function () { keep(); $('apaWhyCnt').textContent = this.value.length + ' / 300자'; $('apaWhyErr').hidden = true; });
     $('apaConvs').onclick = function (e) {
       var b = e.target.closest('button'); if (!b) return;
       if (b.getAttribute('data-new')) { W.nconv++; W.conv = W.nconv; } else if (b.getAttribute('data-cv')) W.conv = parseInt(b.getAttribute('data-cv'), 10); else return;
@@ -464,7 +472,7 @@
       $('apaEd').value = mode === 'append' && $('apaEd').value ? $('apaEd').value.replace(/\s+$/, '') + '\n\n' + txt : txt;
       W.sends.push({ seq: m.seq, mode: mode, at: new Date().toISOString() }); W.dirty = true;
       if (isHtml(txt) && /<section\b/i.test(txt) && W.layout !== 'slides') { /* 발표형으로 바꿀지는 응시자가 직접 고릅니다 */ }
-      save('send_to_editor', m.seq); E.toast('편집기에 넣었습니다');
+      keep(); save('send_to_editor', m.seq); E.toast('편집기에 넣었습니다');
       if (W.mode === 'view') drawPv();
     };
     root().querySelectorAll('[data-md]').forEach(function (b) { b.onclick = function () { setMode(b.getAttribute('data-md')); }; });
@@ -1003,6 +1011,7 @@
   window.EDUXAPA = {
     init: function (edux) { E = edux; },
     open: open,
+    working: function () { return !!W; },
     homeStatus: homeStatus,
     adminOpen: adminOpen,
     /* 관리자 성과 화면용: 전체 기록 내보내기 행(첫 줄 = 머리글) */

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var E = null, $root = null;
-  var K_REC = 'ax4-p2-records', K_DRAFT = 'ax4-p2-draft:';
+  var K_REC = 'ax4-p2-records', K_DRAFT = 'ax4-p2-draft:', K_VIEW = 'ax4-p2-view';
   var AIX = { on: false, sample: null, use: true };
   var S = { view: 'setup', p: { code: '', org: '', job: '', domain: 'plan', phase: 'pre', set: '' }, txt: {}, pick: { key: '', custom: '' }, ev: { e1: {}, e2: {}, e3: {}, e4: {} }, idx: 0, res: null };
   var MEM = {};
@@ -524,6 +524,7 @@
   }
 
   function render() {
+    try { sessionStorage.setItem(K_VIEW, JSON.stringify({ uid: uid(), view: S.view, phase: S.res && S.res.phase })); } catch (e) {}
     if (S.view === 'setup') renderSetup();
     else if (S.view === 'quiz') renderQuiz();
     else if (S.view === 'evidence') renderEvidence();
@@ -542,6 +543,15 @@
       } catch (e) {}
     },
     open: function () { if (S.view !== 'quiz' && S.view !== 'evidence') S.view = 'setup'; render(); E.show('vP2'); },
+    /* 새로고침 뒤 보던 화면 복원: 결과는 그 결과를, 풀던 중이면 저장해 둔 답안으로 이어서 */
+    restore: function () {
+      if (S.view === 'result' && S.res) { render(); E.show('vP2'); return; }
+      var last = {}; try { last = JSON.parse(sessionStorage.getItem(K_VIEW) || '{}') || {}; } catch (e) {}
+      if (last.view === 'result' && last.uid === uid() && myRecs().some(function (r) { return r.phase === last.phase; })) { this.openResult(last.phase); return; }
+      var mid = last.uid === uid() && (last.view === 'quiz' || last.view === 'evidence');
+      this.open();
+      var rs = $('p2resume'); if (mid && rs) rs.click();
+    },
     openResult: function (phase) { S.res = { code: uid(), phase: phase }; S.view = 'result'; render(); E.show('vP2'); },
     status: function () {
       var s = { pre: false, post1: false, post2: false, draft: null, due: 0 };
