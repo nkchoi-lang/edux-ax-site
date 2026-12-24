@@ -798,19 +798,45 @@
   }
 
   /* ---- 결과지 PDF: 덩어리(section)마다 그려서, 남은 자리가 모자라면 다음 쪽으로 넘깁니다 ---- */
+  /* 결과지 도표: 인쇄용이라 색은 파랑 한 가지와 회색만 쓰고, 값은 글자로도 적습니다 */
+  function rBar(label, v, max, text) {
+    var w = Math.max(0, Math.min(100, (Number(v) || 0) / max * 100));
+    return '<tr><td class="bl">' + esc(label) + '</td><td><div class="tr"><div class="fl" style="width:' + w + '%"></div></div></td><td class="bv">' + esc(text) + '</td></tr>';
+  }
+  function rChart(rows) { return '<table class="bars">' + rows.join('') + '</table>'; }
+  function rLevel(x) {
+    if (x.level === 'REVIEW') return '<p><b>레벨: 담당자 확인 후 확정</b></p>';
+    var n = Number(String(x.level).replace('L', ''));
+    return '<table class="steps"><tr>' + [1, 2, 3, 4].map(function (k) { return '<td class="' + (k === n ? 'on' : '') + '">' + (k === n ? '▶ ' : '') + esc(LVN[k]) + '</td>'; }).join('') + '</tr></table>';
+  }
+  function rTiles(x) {
+    function t(lab, val, unit) { return '<td><div class="tl">' + lab + '</div><div class="tv">' + esc(val) + '<span>' + unit + '</span></div></td>'; }
+    return '<table class="tiles"><tr>' + t('결과 점수', x.resultScore, ' / 100') + t('AI에게 그냥 맡겼을 때 대비', sgn(x.addedValue), '점') + t('AI 활용 방식', x.methodCount + ' / 6', ' · ' + esc(x.methodGrade)) + '</tr></table>';
+  }
+  /* '\f'로 시작하는 덩어리는 새 쪽에서 시작합니다 */
   function reportBlocks(r) {
     function ul(a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>-</p>'; }
-    function lvl(x) { return x.level === 'REVIEW' ? '담당자 확인 후 확정' : x.levelLabel; }
-    function kpi(x) { return '<table><tr><th>레벨</th><th>결과 점수 (100점 만점)</th><th>AI에게 그냥 맡겼을 때 대비</th><th>AI 활용 방식</th></tr><tr><td><b>' + esc(lvl(x)) + '</b></td><td><b>' + esc(x.resultScore) + '</b></td><td>' + sgn(x.addedValue) + '</td><td>' + esc(x.methodCount) + ' / 6 · ' + esc(x.methodGrade) + '</td></tr></table>'; }
+    function fb(x) { return '<table class="two"><tr><td><h3>잘한 점</h3>' + ul(x.strengths) + '</td><td><h3>보완·개선하면 좋은 점</h3>' + ul(x.improvements) + '</td></tr></table>'; }
     var out = ['<h1>AI 활용도 평가 결과</h1><p>' + esc(r.name) + (r.customer ? ' · ' + esc(r.customer) : '') + ' · ' + esc(r.label) + ' · 제출 ' + esc(fdt(r.submittedAt).slice(0, 10)) + ' · 제출 문제 ' + r.done + ' / ' + r.total + '</p>'];
-    var s = r.summary;
-    out.push(s ? '<h2>종합 결과 (' + r.total + '문제 평균)</h2>' + kpi(s) + '<h3>잘한 점</h3>' + ul(s.strengths) + '<h3>보완·개선하면 좋은 점</h3>' + ul(s.improvements)
-      : '<p>' + r.total + '문제를 모두 제출하지 않아 종합 레벨은 내지 않고, 제출한 문제별 결과만 담았습니다.</p>');
-    r.tasks.forEach(function (t) {
+    var s = r.summary, tasks = r.tasks;
+    if (s) {
+      out.push('<h2>종합 결과 (' + r.total + '문제 평균)</h2>' + rLevel(s) + rTiles(s));
+      out.push('<h3>문제별 결과 점수 (100점 만점)</h3>' + rChart(tasks.map(function (t) { return rBar('문제 ' + t.seq + ' · ' + t.title, t.result.resultScore, 100, t.result.resultScore); })));
+      var names = [], sum = {};
+      tasks.forEach(function (t) { t.result.items.forEach(function (i) { if (!sum[i.name]) { sum[i.name] = []; names.push(i.name); } sum[i.name].push(Number(i.score) || 0); }); });
+      out.push('<h3>결과물 항목별 평균 (3점 만점)</h3>' + rChart(names.map(function (n) { var v = sum[n].reduce(function (a, b) { return a + b; }, 0) / sum[n].length; return rBar(n, v, 3, (Math.round(v * 10) / 10).toFixed(1)); })));
+      out.push('<h3>AI 활용 방식 (● 했음 · ○ 안 함)</h3><table class="grid"><tr><th>항목</th>' + tasks.map(function (t) { return '<th class="c">문제 ' + esc(t.seq) + '</th>'; }).join('') + '<th class="c">합계</th></tr>' +
+        tasks[0].result.methods.map(function (m, k) {
+          var n = 0, cells = tasks.map(function (t) { var d = t.result.methods[k] && t.result.methods[k].done; if (d) n++; return '<td class="c ' + (d ? 'yes' : 'no') + '">' + (d ? '●' : '○') + '</td>'; }).join('');
+          return '<tr><td>' + esc(m.name) + '</td>' + cells + '<td class="c">' + n + ' / ' + tasks.length + '</td></tr>';
+        }).join('') + '</table>');
+      out.push(fb(s));
+    } else out.push('<p>' + r.total + '문제를 모두 제출하지 않아 종합 레벨은 내지 않고, 제출한 문제별 결과만 담았습니다.</p>');
+    tasks.forEach(function (t, idx) {
       var x = t.result;
-      out.push('<h2>문제 ' + esc(t.seq) + ' · ' + esc(t.title) + '</h2>' + kpi(x) + (x.summary ? '<p>' + esc(x.summary) + '</p>' : '') + '<h3>잘한 점</h3>' + ul(x.strengths) + '<h3>보완·개선하면 좋은 점</h3>' + ul(x.improvements));
-      out.push('<h3>결과물 항목별 점수</h3><table><tr><th style="width:24%">항목</th><th style="width:10%">점수</th><th>근거</th></tr>' + x.items.map(function (i) { return '<tr><td>' + esc(i.name) + '</td><td>' + esc(i.score) + ' / 3</td><td>' + esc(i.comment || '-') + '</td></tr>'; }).join('') + '</table>');
-      out.push('<h3>AI 활용 방식</h3><table><tr><th style="width:24%">항목</th><th style="width:10%">결과</th><th>근거</th></tr>' + x.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</table>');
+      out.push((s || idx ? '\f' : '') + '<h2>문제 ' + esc(t.seq) + ' · ' + esc(t.title) + '</h2>' + rLevel(x) + rTiles(x) + (x.summary ? '<p>' + esc(x.summary) + '</p>' : '') + fb(x));
+      out.push('<h3>결과물 항목별 점수</h3><table class="grid"><tr><th style="width:19%">항목</th><th style="width:19%">점수 (3점 만점)</th><th>근거</th></tr>' + x.items.map(function (i) { return '<tr><td>' + esc(i.name) + '</td><td><table class="mini"><tr><td><div class="tr"><div class="fl" style="width:' + (Number(i.score) || 0) / 3 * 100 + '%"></div></div></td><td class="bv">' + esc(i.score) + '</td></tr></table></td><td>' + esc(i.comment || '-') + '</td></tr>'; }).join('') + '</table>');
+      out.push('<h3>AI 활용 방식</h3><table class="grid"><tr><th style="width:19%">항목</th><th style="width:19%">결과</th><th>근거</th></tr>' + x.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td class="' + (m.done ? 'yes' : 'no') + '">' + (m.done ? '● 했음' : '○ 안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</table>');
     });
     return out;
   }
@@ -818,9 +844,12 @@
     await Promise.all([loadLib('h2c'), loadLib('pdf')]);
     var css = 'body{margin:0;width:760px;background:#fff;color:#111;font:13px/1.6 "KoPubWorld돋움체",Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}section{padding:4px 2px 10px;background:#fff}' +
       'h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:8px 0 6px;border-bottom:2px solid #222;padding-bottom:4px}h3{font-size:13.5px;margin:10px 0 4px}p{margin:4px 0}ul{margin:4px 0;padding-left:20px}' +
-      'table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f2f2f2}';
+      'table{border-collapse:collapse;width:100%;margin:4px 0}th,td{text-align:left;vertical-align:top}.grid th,.grid td{border:1px solid #ccc;padding:3px 8px}.grid th{background:#f2f2f2}.grid .c{text-align:center}.yes{color:#111;font-weight:700}.no{color:#777}' +
+      '.bars td{padding:2px 6px;vertical-align:middle;border:0}.bars .bl{width:230px}.bv{width:40px;text-align:right;font-weight:700;white-space:nowrap}.tr{height:11px;background:#ececec;border-radius:3px}.fl{height:11px;background:#2a78d6;border-radius:0 4px 4px 0}' +
+      '.mini td{border:0!important;padding:0!important;vertical-align:middle}.mini .bv{width:20px}.steps{table-layout:fixed;border-spacing:3px;border-collapse:separate}.steps td{text-align:center;padding:5px;background:#f2f2f2;color:#666;border-radius:4px}.steps td.on{background:#2a78d6;color:#fff;font-weight:700}' +
+      '.tiles{table-layout:fixed}.tiles td{border:1px solid #ccc;padding:6px 10px}.tl{font-size:12px;color:#555}.tv{font-size:22px;font-weight:700}.tv span{font-size:12px;font-weight:400;color:#555}.two{table-layout:fixed}.two td{padding:0 10px 0 0;border:0}';
     var f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-same-origin'); f.style.cssText = 'position:fixed;left:-99999px;top:0;width:760px;height:1200px;border:0';
-    f.srcdoc = '<!doctype html><meta charset="utf-8"><style>' + css + '</style><body>' + reportBlocks(r).map(function (b) { return '<section>' + b + '</section>'; }).join('') + '</body>';
+    f.srcdoc = '<!doctype html><meta charset="utf-8"><style>' + css + '</style><body>' + reportBlocks(r).map(function (b) { return b.charAt(0) === '\f' ? '<section data-brk>' + b.slice(1) + '</section>' : '<section>' + b + '</section>'; }).join('') + '</body>';
     var loaded = new Promise(function (res) { f.onload = res; });
     document.body.appendChild(f);
     try {
@@ -831,7 +860,7 @@
         var c = await html2canvas(secs[i], { scale: 1.6, backgroundColor: '#fff', logging: false });
         var w = W_, h = c.height / c.width * W_;
         if (h > H_) { w = W_ * H_ / h; h = H_; }
-        if (y > 14 && y + h > 14 + H_) { pdf.addPage([210, 297], 'portrait'); y = 14; }
+        if (y > 14 && (secs[i].hasAttribute('data-brk') || y + h > 14 + H_)) { pdf.addPage([210, 297], 'portrait'); y = 14; }
         pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 14, y, w, h); y += h + 2;
       }
       return pdf;
