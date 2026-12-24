@@ -275,8 +275,7 @@
         rows.map(function (x, i) { return '<tr><td>문제 ' + (i + 1) + '</td><td>' + esc(fdt(x.submittedAt)) + '</td><td><button class="btn sm ghost" type="button" data-pdf="' + esc(x.aid) + '">결과물 PDF 받기</button></td></tr>'; }).join('') +
         '</tbody></table></div>' +
         (ST.isAdmin ? (p.done < per ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + (p.complete ? esc(p.label) + ' 평가 결과 보기' : esc(p.label) + ' 평가 받기') + '</button></div>') :
-          (p.done < per && !p.releasedCount ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : (p.done >= per ? stageBar(p.stage) : '') +
-            (p.releasedCount ? '<div class="actions" style="margin-top:12px"><button class="btn sm" type="button" data-phase="' + esc(p.phase) + '">' + esc(p.label) + ' 평가 결과 보기</button></div>' : '<p class="note">' + SENT + '</p>'))) + '</div>';
+          (p.done < per ? '<p class="note">' + per + '문제를 모두 제출해 주세요.</p>' : stageBar(p.stage) + '<p class="note">' + SENT + '</p>')) + '</div>';
     }).join('');
   }
   function bindPdf() {
@@ -306,7 +305,7 @@
     h += '<div class="box"><div class="lab">응시 안내</div><h3>' + (ST.canStart ? esc(c.phases[nx]) + ' 평가 · 문제 ' + Math.min(got + 1, per) + ' / ' + per : '응시 완료') + '</h3>' +
       '<ul class="rules">' + (ST.canStart && until ? '<li><b>응시 기간:</b> ' + esc(until) + '</li>' : '') + '<li><b>1차 ' + per + '문제, 2차 ' + per + '문제</b>를 풉니다. 문제은행(' + c.tasks.length + '개)에서 겹치지 않게 무작위로 출제됩니다.</li>' +
       '<li><b>문제당 제한 시간 ' + min + '분</b> — [평가 시작]을 누르는 순간부터 서버에서 잽니다. 문제와 문제 사이에는 쉴 수 있습니다.</li>' +
-      '<li><b>' + per + '문제를 모두 제출해 주세요.</b> 평가 결과는 시험 종료 후 3일 이내에 공개하며, 이 화면에서 확인할 수 있습니다. 응시 기간 안에 마쳐 주세요.</li>' +
+      '<li><b>' + per + '문제를 모두 제출해 주세요.</b> 평가 결과는 시험 종료 후 3일 이내에 담당자가 메일로 보내 드립니다. 응시 기간 안에 마쳐 주세요.</li>' +
       '<li>AI와 대화는 <b>문제당 최대 ' + c.limits.maxMsgs + '회</b>, 한 번에 ' + c.limits.maxChars.toLocaleString() + '자까지 입력할 수 있습니다.</li>' +
       '<li>AI는 이 화면 안에서만 사용합니다. 다른 화면으로 나간 횟수·시간과 붙여넣기는 기록되어 검토에 쓰입니다.</li>' +
       '<li>시간이 끝나면 작성 중인 내용이 자동으로 제출됩니다.</li></ul></div>';
@@ -323,7 +322,7 @@
           '<select id="apaAdmLv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="0">시간: 현재 레벨 기준</option>' +
           [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '">시간: ' + esc(LVN[n]) + ' (' + c.minutes[n] + '분)</option>'; }).join('') + '</select></div></div>' : '') +
         '<label class="chk" for="apaConsent" style="margin-top:12px"><input id="apaConsent" type="checkbox">입력한 대화와 결과물이 AI 서비스(외부 AI 모델)로 전달되어 응답·채점에 쓰이고, 응시 기록이 담당 관리자의 보관 저장소에 저장되는 것에 동의합니다. 개인정보·기밀은 입력하지 않겠습니다.</label>' +
-        '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions" style="margin-top:14px"><button class="btn" type="submit" id="apaGo">다음: 설문으로</button></div></div></form>';
+        '<div class="err" id="apaErr" hidden role="alert"></div><div class="actions" style="margin-top:14px"><button class="btn" type="submit" id="apaGo">' + (nx === 'pre' && !got ? '다음: 설문으로' : '다음: 과제 안내') + '</button></div></div></form>';
     } else h += '<p class="note" style="margin-top:14px">1차·2차 응시를 모두 마쳤습니다.</p>';
     h += pastList();
     root().innerHTML = h; bindHome(); bindPdf();
@@ -585,12 +584,12 @@
       '<h4 class="rh">AI 활용 방식</h4><div class="xt"><table class="xtbl"><thead><tr><th>항목</th><th>결과</th><th>근거</th></tr></thead><tbody>' +
       r.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   }
-  var SENT = '모든 문제를 제출했습니다. 평가 결과는 시험 종료 후 3일 이내에 공개하며, 이 화면에서 확인할 수 있습니다.';
-  var STAGE = { progress: '문제 푸는 중', submitted: '제출 완료', grading: '채점 중', released: '결과 공개' };
-  /* 제출 완료 → 채점 중 → 결과 공개 */
+  var SENT = '모든 문제를 제출했습니다. 평가 결과는 시험 종료 후 3일 이내에 담당자가 메일로 보내 드립니다.';
+  var STAGE = { progress: '문제 푸는 중', submitted: '제출 완료', grading: '채점 중', released: '결과 메일 전달' };
+  /* 제출 완료 → 채점 중 → 결과 메일 전달. 메일은 앱 밖에서 보내므로 마지막 단계는 표시만 합니다 */
   function stageBar(st) {
-    var order = ['submitted', 'grading', 'released'], at = order.indexOf(st);
-    return '<div class="stg" aria-label="진행 상태: ' + esc(STAGE[st] || '') + '">' + order.map(function (k, i) { return '<span class="chipx' + (i <= at ? ' on' : '') + '"' + (i === at ? ' aria-current="step"' : '') + '>' + (i < at || (i === at && st === 'released') ? '✓ ' : '') + STAGE[k] + '</span>'; }).join('<span class="muted">→</span>') + '</div>';
+    var order = ['submitted', 'grading', 'released'], at = order.indexOf(st === 'released' ? 'grading' : st);
+    return '<div class="stg" aria-label="진행 상태: ' + esc(STAGE[st] || '') + '">' + order.map(function (k, i) { return '<span class="chipx' + (i <= at ? ' on' : '') + '"' + (i === at ? ' aria-current="step"' : '') + '>' + (i < at ? '✓ ' : '') + STAGE[k] + '</span>'; }).join('<span class="muted">→</span>') + '</div>';
   }
   /* 차수 결과: 채점 안 된 문제를 차례로 채점한 뒤(AI 호출), 종합과 문제별 결과를 보여 줍니다 */
   async function renderPhase(phase, o) {
@@ -636,7 +635,7 @@
       if (!ST) { stEl.innerHTML = '<span class="chipx">불러오는 중</span>'; return; }
       var a = ST.active, h = '';
       var per = ST.perPhase || 1;
-      (ST.phases || []).forEach(function (p) { h += p.done >= per || p.releasedCount ? '<span class="chipx on">' + esc(p.label) + ' ' + (ST.isAdmin ? '✓ 제출' : p.stage === 'released' ? '✓ 결과 공개' : p.stage === 'grading' ? '채점 중' : '✓ 제출') + '</span>' : '<span class="chipx">' + esc(p.label) + ' ' + p.done + ' / ' + per + ' 제출</span>'; });
+      (ST.phases || []).forEach(function (p) { h += p.done >= per ? '<span class="chipx on">' + esc(p.label) + ' ' + (!ST.isAdmin && (p.stage === 'grading' || p.stage === 'released') ? '채점 중' : '✓ 제출') + '</span>' : '<span class="chipx">' + esc(p.label) + ' ' + p.done + ' / ' + per + ' 제출</span>'; });
       if (a) h += '<span class="chipx">' + esc(a.label) + ' 문제 ' + (a.seq || 1) + ' ' + esc(STN[a.status] || '') + '</span>';
       var w = ST.window || { state: 'open' }, shut = !a && ST.canStart && w.state !== 'open';
       if (shut && !(w.state === 'off' && ST.past.length)) h += '<span class="chipx">' + (w.state === 'off' ? '제공 안 함' : w.state === 'before' ? (+w.date.slice(5, 7)) + '/' + (+w.date.slice(8, 10)) + '부터 가능' : w.state === 'closed' ? '기간 종료' : '2차 · 일정 준비 중') + '</span>';
@@ -665,20 +664,21 @@
     var el = $('adApa'), rows = AD.rows.slice(), f = AD.filter;
     var sub = rows.filter(function (x) { return x.status === 'submitted'; }), unscored = rows.filter(function (x) { return x.status === 'submitted' && !x.scored; }), review = rows.filter(function (x) { return x.needsReview; });
     var shown = rows.filter(function (x) { return (!f.ph || x.phase === f.ph) && (!f.lv || String(x.lv) === f.lv) && (!f.stt || (f.stt === 'review' ? x.needsReview : f.stt === 'unscored' ? (x.status === 'submitted' && !x.scored) : x.status === f.stt)); });
-    var ready = (AD.phases || []).filter(function (p) { return p.complete && !p.released; });
+    var ready = (AD.phases || []).filter(function (p) { return p.complete; });
     var dist = [0, 0, 0, 0, 0]; (AD.phases || []).forEach(function (p) { if (p.complete) dist[p.lv || 0]++; });
     var tot = dist.reduce(function (a, b) { return a + b; }, 0), cols = ['#9aa0ac', '#cfd3dc', '#ffd84a', '#8bc34a', '#2e9d5f'];
     var h = '<h2 style="font-size:20px">AI 활용도 평가</h2><p class="note">응시 기록은 담당자의 구글 드라이브 폴더에 파일로 저장되고, 이 목록은 시트의 요약을 보여 줍니다. AI 채점 결과는 참고용이며, 사람 검토 점수를 따로 저장해 최종 판정에 씁니다.</p>' +
       '<div class="kpis"><div class="kpi"><b class="num">' + rows.length + '</b><span>전체 응시</span></div><div class="kpi"><b class="num">' + sub.length + '</b><span>제출 완료</span></div><div class="kpi"><b class="num">' + unscored.length + '</b><span>채점 대기</span></div><div class="kpi"><b class="num">' + review.length + '</b><span>사람 검토 필요</span></div></div>' +
       '<div class="lvbar" title="레벨 분포">' + (tot ? dist.map(function (n, i) { return n ? '<i style="width:' + n / tot * 100 + '%;background:' + cols[i] + '" title="' + (i ? LVN[i] : '사람 검토') + ' ' + n + '명"></i>' : ''; }).join('') : '') + '</div>' +
       '<div class="note" style="font-size:13px">' + (tot ? [1, 2, 3, 4].map(function (i) { return LVN[i] + ' ' + dist[i]; }).join(' · ') + (dist[0] ? ' · 사람 검토 ' + dist[0] : '') : '5문제를 모두 채점한 차수가 아직 없습니다.') + '</div>' +
-      ((AD.phases || []).length ? '<h3 style="margin:16px 0 4px;font-size:15px">차수별 종합 (사람 · 차수)</h3><div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>제출</th><th>채점</th><th>종합 레벨</th><th>평균 점수</th><th>결과 공개</th></tr></thead><tbody>' +
-        AD.phases.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.customer) + '</td><td>' + esc(p.label) + '</td><td class="c">' + p.done + ' / ' + p.total + '</td><td class="c">' + p.scored + ' / ' + p.total + '</td><td>' + (p.complete ? levelChip(p) : '<span class="muted">미완료</span>') + '</td><td class="c">' + (p.complete ? esc(p.resultScore) : '-') + '</td><td>' + releaseCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div><h3 style="margin:16px 0 0;font-size:15px">문제별 응시 기록</h3>' : '') +
+      ((AD.phases || []).length ? '<h3 style="margin:16px 0 4px;font-size:15px">차수별 종합 (사람 · 차수)</h3><div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>제출</th><th>채점</th><th>종합 레벨</th><th>평균 점수</th><th>결과지</th></tr></thead><tbody>' +
+        AD.phases.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.customer) + '</td><td>' + esc(p.label) + '</td><td class="c">' + p.done + ' / ' + p.total + '</td><td class="c">' + p.scored + ' / ' + p.total + '</td><td>' + (p.complete ? levelChip(p) : '<span class="muted">미완료</span>') + '</td><td class="c">' + (p.complete ? esc(p.resultScore) : '-') + '</td><td>' + reportCell(p) + '</td></tr>'; }).join('') + '</tbody></table></div><h3 style="margin:16px 0 0;font-size:15px">문제별 응시 기록</h3>' : '') +
       '<div class="abar" style="margin-top:12px"><select id="apaFph" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">시점 전체</option>' + Object.keys(PHN).map(function (k) { return '<option value="' + k + '"' + (f.ph === k ? ' selected' : '') + '>' + PHN[k] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFlv" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">레벨 전체</option>' + [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (f.lv === String(n) ? ' selected' : '') + '>' + LVN[n] + '</option>'; }).join('') + '</select>' +
       '<select id="apaFst" style="font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line)"><option value="">상태 전체</option><option value="working"' + (f.stt === 'working' ? ' selected' : '') + '>진행 중</option><option value="submitted"' + (f.stt === 'submitted' ? ' selected' : '') + '>제출 완료</option><option value="unscored"' + (f.stt === 'unscored' ? ' selected' : '') + '>채점 대기</option><option value="review"' + (f.stt === 'review' ? ' selected' : '') + '>검토 필요</option></select>' +
       '<button class="btn sm" type="button" id="apaScoreAll"' + (unscored.length ? '' : ' disabled') + '>채점 대기 ' + unscored.length + '건 채점</button><button class="btn sm ghost" type="button" id="apaAnsDown"' + (unscored.length ? '' : ' disabled') + '>답안 내려받기</button><button class="btn sm ghost" type="button" id="apaScoreUp">점수 올리기</button><input type="file" id="apaScoreFile" accept=".json,application/json" hidden>' +
-      '<button class="btn sm" type="button" id="apaRelAll"' + (ready.length ? '' : ' disabled') + '>채점 완료 ' + ready.length + '건 공개</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
+      '<button class="btn sm" type="button" id="apaRepAll"' + (ready.length ? '' : ' disabled') + '>채점 완료 ' + ready.length + '건 결과지 받기</button><button class="btn sm ghost" type="button" id="apaCsv">CSV 받기</button><button class="btn sm ghost" type="button" id="apaTry">관리자 시험 응시</button><button class="btn sm ghost" type="button" id="apaReload">새로고침</button></div>' +
+      '<p class="note" style="font-size:13px">답안과 결과지(PDF)는 [평가 채점] 폴더를 고르면 고객사 → 1차 평가 / 2차 평가 폴더에 저장됩니다(크롬·엣지). 결과지는 메일로 직접 보내 주세요.</p>' +
       '<div class="note" id="apaProg" hidden></div>' +
       '<div class="xt"><table class="xtbl"><thead><tr><th>이름</th><th>고객사</th><th>시점</th><th>문제</th><th>직무</th><th>상태</th><th>레벨</th><th>결과점수</th><th>부가가치</th><th>표시</th><th></th></tr></thead><tbody>' +
       (shown.length ? shown.map(function (x) {
@@ -708,12 +708,23 @@
     };
     function prog(t) { var pr = $('apaProg'); pr.hidden = false; pr.textContent = t; }
     $('apaAnsDown').onclick = async function () {
-      this.disabled = true; prog('답안을 모으는 중입니다… 이 화면을 닫지 마세요.');
+      var btn = this, dir = await pickDir();
+      if (dir === false) { prog('폴더 선택을 취소했습니다.'); return; }
+      btn.disabled = true; prog('답안을 모으는 중입니다… 이 화면을 닫지 마세요.');
       var r = await A('apaAdminAnswers');
-      this.disabled = false;
+      btn.disabled = false;
       if (!r.ok) { prog(r.error); return; }
-      E.download('AI활용도_답안_' + E.stampName() + '.json', JSON.stringify(r.pack, null, 1), 'application/json;charset=utf-8');
-      prog('답안 ' + r.pack.items.length + '건을 내려받았습니다. 이름·아이디는 들어 있지 않습니다. 채점이 끝나면 [점수 올리기]로 결과 파일을 올려 주세요.');
+      var cust = {}, groups = {};
+      AD.rows.forEach(function (x) { cust[x.aid] = x.customer; });
+      r.pack.items.forEach(function (it) { var k = JSON.stringify([cust[it.aid] || '', it.phase]); (groups[k] = groups[k] || []).push(it); });
+      try {
+        var keys = Object.keys(groups);
+        for (var i = 0; i < keys.length; i++) {
+          var g = JSON.parse(keys[i]), pack = Object.assign({}, r.pack, { items: groups[keys[i]] });
+          await saveFile(dir, g[0], g[1], 'AI활용도_답안_' + E.stampName() + '.json', new Blob([JSON.stringify(pack, null, 1)], { type: 'application/json;charset=utf-8' }));
+        }
+      } catch (e) { prog('파일을 저장하지 못했습니다. 폴더의 쓰기 권한을 확인하고 다시 눌러 주세요.'); return; }
+      prog('답안 ' + r.pack.items.length + '건을 ' + (dir ? '고객사·차수 폴더에 저장했습니다.' : '내려받았습니다.') + ' 이름·아이디는 들어 있지 않습니다. 채점이 끝나면 [점수 올리기]로 결과 파일을 올려 주세요.');
     };
     $('apaScoreUp').onclick = function () { $('apaScoreFile').click(); };
     $('apaScoreFile').onchange = async function () {
@@ -728,32 +739,103 @@
         if (!r.ok) { prog(r.error + (okN ? ' (앞의 ' + okN + '건은 저장됨)' : '')); return; }
         okN += r.done; bad = bad.concat(r.failed || []);
       }
-      var msg = '점수 ' + okN + '건을 저장했습니다. 확인한 뒤 [공개]를 눌러야 응시자에게 보입니다.' + (bad.length ? ' 실패 ' + bad.length + '건: ' + bad.slice(0, 3).map(function (x) { return x.aid + ' (' + x.error + ')'; }).join(', ') : '');
+      var msg = '점수 ' + okN + '건을 저장했습니다. 확인한 뒤 [결과지]를 받아 메일로 보내 주세요.' + (bad.length ? ' 실패 ' + bad.length + '건: ' + bad.slice(0, 3).map(function (x) { return x.aid + ' (' + x.error + ')'; }).join(', ') : '');
       await adminOpen(); if ($('apaProg')) prog(msg);
     };
-    async function release(body, btn) {
-      btn.disabled = true; prog('처리하는 중입니다…');
-      var r = await A('apaAdminRelease', body);
-      if (!r.ok && r.code === 'partial' && window.confirm(r.error + ' 제출한 문제의 결과만 공개할까요?')) { body.partial = true; r = await A('apaAdminRelease', body); }
-      if (!r.ok) { prog(r.error); btn.disabled = false; return; }
-      E.toast(body.on === false ? '공개를 취소했습니다' : r.count + '건을 공개했습니다'); adminOpen();
-    }
-    $('apaRelAll').onclick = function () { if (window.confirm('채점이 끝난 ' + ready.length + '건의 결과를 응시자에게 공개할까요?')) release({ all: true }, this); };
-    el.onclick = function (e) {
-      var rb = e.target.closest('[data-rel]');
-      if (rb) {
-        var p = AD.phases[+rb.getAttribute('data-rel')], on = !p.released;
-        if (window.confirm((p.name || '') + ' · ' + p.label + ' 결과를 ' + (on ? '응시자에게 공개할까요?' : '공개 취소할까요?'))) release({ uid: p.uid, phase: p.phase, on: on }, rb);
-        return;
+    async function reports(list, btn) {
+      var dir = await pickDir(), okN = 0, bad = [];
+      if (dir === false) { prog('폴더 선택을 취소했습니다.'); return; }
+      btn.disabled = true;
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        prog('결과지 만드는 중 ' + (i + 1) + ' / ' + list.length + '건 — 이 화면을 닫지 마세요.');
+        var r = await A('apaAdminReport', { uid: p.uid, phase: p.phase });
+        if (!r.ok) { bad.push(p.name + ' (' + r.error + ')'); continue; }
+        try {
+          var pdf = await reportPdf(r);
+          await saveFile(dir, r.customer, r.phase, 'AI활용도_결과지_' + safeName(r.name) + '_' + (PHN[r.phase] || r.phase) + '_' + String(p.uid).slice(-4) + '_' + E.stampName() + '.pdf', pdf.output('blob'));
+          okN++;
+        } catch (e) { bad.push(p.name + ' (PDF를 저장하지 못했습니다)'); }
       }
+      btn.disabled = false;
+      prog('결과지 ' + okN + '건을 ' + (dir ? '고객사·차수 폴더에 저장했습니다.' : '내려받았습니다.') + (bad.length ? ' 실패 ' + bad.length + '건: ' + bad.slice(0, 3).join(', ') : ''));
+    }
+    $('apaRepAll').onclick = function () { reports(ready, this); };
+    el.onclick = function (e) {
+      var rb = e.target.closest('[data-rep]');
+      if (rb) { reports([AD.phases[+rb.getAttribute('data-rep')]], rb); return; }
       var b = e.target.closest('[data-open]'); if (b) adminDetail(b.getAttribute('data-open'));
     };
   }
-  function releaseCell(p) {
-    var i = AD.phases.indexOf(p);
-    if (p.released) return '<span class="tag">공개됨</span> <button class="btn sm ghost" type="button" data-rel="' + i + '">취소</button>';
+  function reportCell(p) {
     if (p.scored < p.done) return '<span class="muted">채점 전</span>';
-    return '<button class="btn sm" type="button" data-rel="' + i + '">공개' + (p.complete ? '' : ' (' + p.done + '/' + p.total + ')') + '</button>';
+    return '<button class="btn sm" type="button" data-rep="' + AD.phases.indexOf(p) + '">PDF 받기' + (p.complete ? '' : ' (' + p.done + '/' + p.total + ')') + '</button>';
+  }
+
+  /* ---- 파일 저장: [평가 채점] 폴더를 고르면 고객사/N차 평가 폴더에 씁니다. 지원하지 않는 브라우저는 내려받기 ---- */
+  var DIR = null;
+  function safeName(s) { return String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 60) || '이름없음'; }
+  /* 돌려주는 값: 폴더 / null(내려받기로 처리) / false(사용자가 취소) */
+  async function pickDir() {
+    if (!window.showDirectoryPicker) return null;
+    try {
+      if (DIR && (await DIR.queryPermission({ mode: 'readwrite' })) === 'granted') return DIR;
+      DIR = await window.showDirectoryPicker({ id: 'apa-grading', mode: 'readwrite' });
+      return DIR;
+    } catch (e) { return e && e.name === 'AbortError' ? false : null; }
+  }
+  async function saveFile(dir, customer, phase, name, blob) {
+    var cn = customer ? safeName(customer) : '고객사 미지정', pn = safeName((PHN[phase] || phase) + ' 평가');
+    if (!dir) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = cn + '_' + pn + '_' + name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      return;
+    }
+    var c = await dir.getDirectoryHandle(cn, { create: true });
+    await c.getDirectoryHandle('1차 평가', { create: true }); await c.getDirectoryHandle('2차 평가', { create: true });
+    var d = await c.getDirectoryHandle(pn, { create: true }), f = await d.getFileHandle(name, { create: true }), w = await f.createWritable();
+    await w.write(blob); await w.close();
+  }
+
+  /* ---- 결과지 PDF: 덩어리(section)마다 그려서, 남은 자리가 모자라면 다음 쪽으로 넘깁니다 ---- */
+  function reportBlocks(r) {
+    function ul(a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>-</p>'; }
+    function lvl(x) { return x.level === 'REVIEW' ? '담당자 확인 후 확정' : x.levelLabel; }
+    function kpi(x) { return '<table><tr><th>레벨</th><th>결과 점수 (100점 만점)</th><th>AI에게 그냥 맡겼을 때 대비</th><th>AI 활용 방식</th></tr><tr><td><b>' + esc(lvl(x)) + '</b></td><td><b>' + esc(x.resultScore) + '</b></td><td>' + sgn(x.addedValue) + '</td><td>' + esc(x.methodCount) + ' / 6 · ' + esc(x.methodGrade) + '</td></tr></table>'; }
+    var out = ['<h1>AI 활용도 평가 결과</h1><p>' + esc(r.name) + (r.customer ? ' · ' + esc(r.customer) : '') + ' · ' + esc(r.label) + ' · 제출 ' + esc(fdt(r.submittedAt).slice(0, 10)) + ' · 제출 문제 ' + r.done + ' / ' + r.total + '</p>'];
+    var s = r.summary;
+    out.push(s ? '<h2>종합 결과 (' + r.total + '문제 평균)</h2>' + kpi(s) + '<h3>잘한 점</h3>' + ul(s.strengths) + '<h3>보완·개선하면 좋은 점</h3>' + ul(s.improvements)
+      : '<p>' + r.total + '문제를 모두 제출하지 않아 종합 레벨은 내지 않고, 제출한 문제별 결과만 담았습니다.</p>');
+    r.tasks.forEach(function (t) {
+      var x = t.result;
+      out.push('<h2>문제 ' + esc(t.seq) + ' · ' + esc(t.title) + '</h2>' + kpi(x) + (x.summary ? '<p>' + esc(x.summary) + '</p>' : '') + '<h3>잘한 점</h3>' + ul(x.strengths) + '<h3>보완·개선하면 좋은 점</h3>' + ul(x.improvements));
+      out.push('<h3>결과물 항목별 점수</h3><table><tr><th style="width:24%">항목</th><th style="width:10%">점수</th><th>근거</th></tr>' + x.items.map(function (i) { return '<tr><td>' + esc(i.name) + '</td><td>' + esc(i.score) + ' / 3</td><td>' + esc(i.comment || '-') + '</td></tr>'; }).join('') + '</table>');
+      out.push('<h3>AI 활용 방식</h3><table><tr><th style="width:24%">항목</th><th style="width:10%">결과</th><th>근거</th></tr>' + x.methods.map(function (m) { return '<tr><td>' + esc(m.name) + '</td><td>' + (m.done ? '했음' : '안 했음') + '</td><td>' + esc(m.comment || '-') + '</td></tr>'; }).join('') + '</table>');
+    });
+    return out;
+  }
+  async function reportPdf(r) {
+    await Promise.all([loadLib('h2c'), loadLib('pdf')]);
+    var css = 'body{margin:0;width:760px;background:#fff;color:#111;font:13px/1.6 "KoPubWorld돋움체",Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}section{padding:4px 2px 10px;background:#fff}' +
+      'h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:8px 0 6px;border-bottom:2px solid #222;padding-bottom:4px}h3{font-size:13.5px;margin:10px 0 4px}p{margin:4px 0}ul{margin:4px 0;padding-left:20px}' +
+      'table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f2f2f2}';
+    var f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-same-origin'); f.style.cssText = 'position:fixed;left:-99999px;top:0;width:760px;height:1200px;border:0';
+    f.srcdoc = '<!doctype html><meta charset="utf-8"><style>' + css + '</style><body>' + reportBlocks(r).map(function (b) { return '<section>' + b + '</section>'; }).join('') + '</body>';
+    var loaded = new Promise(function (res) { f.onload = res; });
+    document.body.appendChild(f);
+    try {
+      await loaded; await sleep(200);
+      var J = window.jspdf.jsPDF, pdf = new J({ unit: 'mm', format: [210, 297], orientation: 'portrait' }), y = 14, W_ = 182, H_ = 269;
+      var secs = f.contentDocument.body.children;
+      for (var i = 0; i < secs.length; i++) {
+        var c = await html2canvas(secs[i], { scale: 1.6, backgroundColor: '#fff', logging: false });
+        var w = W_, h = c.height / c.width * W_;
+        if (h > H_) { w = W_ * H_ / h; h = H_; }
+        if (y > 14 && y + h > 14 + H_) { pdf.addPage([210, 297], 'portrait'); y = 14; }
+        pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 14, y, w, h); y += h + 2;
+      }
+      return pdf;
+    } finally { f.remove(); }
   }
   async function scoreOne(aid) {
     var g = await A('apaAdminGet', { aid: aid }); if (!g.ok) return g;
