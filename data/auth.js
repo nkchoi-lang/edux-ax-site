@@ -116,7 +116,7 @@
       else {
         var m = lget(LM).filter(function (x) { return x.id === id; })[0];
         r = m && m.h === sha256(m.salt + String(pw || ''))
-          ? (m.role !== 'admin' && m.customer && lcust(m.customer) && !lcust(m.customer).active ? { ok: false, error: '소속 고객사의 이용이 중지되었습니다. 관리자에게 문의해 주세요.' } : { ok: true, token: 'local-' + rnd(), user: pubUser(m) })
+          ? m.role !== 'admin' && m.customer && !lcust(m.customer) ? { ok: false, error: '소속 고객사가 삭제되어 이용할 수 없습니다. 관리자에게 문의해 주세요.' } :(m.role !== 'admin' && m.customer && lcust(m.customer) && !lcust(m.customer).active ? { ok: false, error: '소속 고객사의 이용이 중지되었습니다. 관리자에게 문의해 주세요.' } : { ok: true, token: 'local-' + rnd(), user: pubUser(m) })
           : { ok: false, error: '아이디 또는 비밀번호가 올바르지 않습니다.' };
       }
       if (r && r.ok) writeSession({ token: r.token, user: r.user });
@@ -218,13 +218,13 @@
       try { localStorage.setItem(LS_SCHED, JSON.stringify(next)); } catch (e) {}
       return { ok: true, sched: localSched() };
     },
-    adminDeleteCustomer: async function (code) {
+    adminDeleteCustomer: async function (code, force) {
       var s = readSession();
       if (!s || s.user.role !== 'admin') return { ok: false, error: '관리자만 사용할 수 있습니다.' };
-      if (remote) return call({ action: 'adminDeleteCustomer', token: s.token, code: code });
+      if (remote) return call({ action: 'adminDeleteCustomer', token: s.token, code: code, force: !!force });
       code = String(code || '').trim().toLowerCase();
       var n = lget(LM).filter(function (m) { return (m.customer || '') === code; }).length;
-      if (n > 0) return { ok: false, error: '소속 회원이 ' + n + '명 있어 삭제할 수 없습니다. 이용 중 체크를 해제해 "중지"로 바꿔 두세요.' };
+      if (n > 0 && !force) return { ok: false, error: '소속 회원이 ' + n + '명 있습니다. 화면을 새로고침한 뒤 다시 삭제해 주세요.' };
       var l = lget(LC), k = l.filter(function (x) { return x.code !== code; });
       if (k.length === l.length) return { ok: false, error: '해당 고객사를 찾을 수 없습니다.' };
       lset(LC, k); return { ok: true };

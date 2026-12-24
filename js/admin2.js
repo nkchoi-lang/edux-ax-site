@@ -83,10 +83,12 @@
       if (b.hasAttribute('data-ed')) { render(b.getAttribute('data-ed')); return; }
       if (b.hasAttribute('data-del')) {
         var dc = b.getAttribute('data-del'), cn = custName(dc), mc = MB.filter(function (m) { return m.customer === dc; }).length;
-        if (mc > 0) { E.toast('소속 회원이 ' + mc + '명 있어 삭제할 수 없습니다. 수정에서 이용 중을 해제해 "중지"로 바꿔 두세요.'); return; }
-        if (!(await askDel('고객사 "' + cn + '"(' + dc + ')을(를) 삭제할까요? 삭제하면 되돌릴 수 없고, 이 코드의 접속 링크는 더 이상 쓸 수 없습니다.'))) return;
+        var ask = '고객사 "' + cn + '"(' + dc + ')을(를) 삭제할까요? ' + (mc > 0
+          ? '소속 회원 ' + mc + '명은 로그인할 수 없게 됩니다. 회원 계정과 진단·평가 기록은 지워지지 않으며, 같은 코드로 고객사를 다시 만들면 다시 이용할 수 있습니다.'
+          : '이 코드의 접속 링크는 더 이상 쓸 수 없습니다.');
+        if (!(await askDel(ask))) return;
         b.disabled = true;
-        var rd = await AXAuth.adminDeleteCustomer(dc);
+        var rd = await AXAuth.adminDeleteCustomer(dc, mc > 0);
         if (!(rd && rd.ok)) { b.disabled = false; E.toast((rd && rd.error) || '삭제하지 못했습니다.'); return; }
         await load(); msg = '고객사 "' + cn + '"을(를) 삭제했습니다.'; render(); return;
       }
