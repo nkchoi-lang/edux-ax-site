@@ -463,7 +463,7 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
           </label>
         </div>
         <div class="actions"><button class="btn" type="submit" id="bStart" disabled>진단 시작하기</button><button class="btn ghost" type="button" id="bResume" hidden>이어서 진단하기</button><button class="btn ghost" type="button" id="bStartHome">← 홈으로</button></div>
-        <p class="note">문제는 대상별 문제 은행(각 30문항)에서 난이도 칸마다 하나씩 무작위로 뽑으며, 다시 진단하면 다른 문제가 나옵니다. 채점은 서버에서 이루어지며, 서술형은 평가 요소를 기준으로 채점됩니다. AI 채점이 켜져 있는 경우에는 서술형 답안만(이름·직군 제외) 외부 AI 서비스로 전송되어 채점에 함께 쓰입니다.</p>
+        <p class="note">문제는 대상별 문제 은행(기업 50문항 · 학교 30문항)에서 난이도 칸마다 하나씩 무작위로 뽑으며, 다시 진단하면 다른 문제가 나옵니다. 채점은 서버에서 이루어지며, 서술형은 평가 요소를 기준으로 채점됩니다. AI 채점이 켜져 있는 경우에는 서술형 답안만(이름·직군 제외) 외부 AI 서비스로 전송되어 채점에 함께 쓰입니다.</p>
         <p class="tiny" style="margin-top:10px">통합 v2.0 · 기본 진단(시나리오 객관식 + 짧은 서술형)</p>
         <div class="err" id="bankErr" hidden>문제 은행 파일(data 폴더)을 불러오지 못했습니다. index.html과 data 폴더를 같은 위치에 두었는지 확인해 주세요.</div>
       </form>
@@ -557,7 +557,8 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/config.js?v=1.3"></script>
 <script src="data/auth.js?v=2.1"></script>
 <script src="data/rubric_common.js?v=1.3"></script>
-<script src="data/bank_company.js?v=1.2"></script>
+<script src="data/bank_company.js?v=1.3"></script>
+<script src="data/bank_company_add.js?v=1.0"></script>
 <script src="data/bank_school.js?v=1.2"></script>
 <script src="data/p2/rubric.js?v=2.6"></script>
 <script src="data/p2/items.js?v=2.2"></script>
@@ -569,7 +570,8 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="data/p2/sform.js?v=2.1"></script>
 <script src="data/p2/dset.js?v=2.2"></script>
 <script src="data/p2/dset_sets.js?v=2.2"></script>
-<script src="data/p2/tset.js?v=1.4"></script>
+<script src="data/p2/tset.js?v=1.5"></script>
+<script src="data/p2/tset_more.js?v=1.0"></script>
 <script src="data/p2/logic.js?v=2.2"></script>
 <script src="data/p3_core.js?v=2.1.1"></script>
 <script src="js/p2_app.js?v=2.15"></script>
@@ -577,7 +579,8 @@ button.chipx{cursor:pointer}button.chipx:hover{filter:brightness(1.1)}
 <script src="js/steps.js?v=2.23"></script>
 <script src="js/sync.js?v=2.4"></script>
 <script src="js/admin2.js?v=2.39"></script>
-<script src="data/apa/core.js?v=1.7"></script>
+<script src="data/apa/core.js?v=1.8"></script>
+<script src="data/question_edits.js?v=1.0"></script>
 <script src="data/apa_local.js?v=1.2"></script>
 <script src="js/apa_app.js?v=1.21"></script>
 <script src="js/report.js?v=1.10"></script>
